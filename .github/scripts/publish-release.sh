@@ -251,7 +251,7 @@ ensure_release_exists() {
       --verify-tag \
       --title "${RELEASE_TITLE:-Nightly Build:}" \
       --notes-file "${NOTES_FILE}" \
-      --prerelease
+      --latest
   else
     gh release create "${RELEASE_TAG}" \
       --verify-tag \
@@ -313,7 +313,8 @@ publish_nightly_assets() {
   gh release edit "${RELEASE_TAG}" \
     --title "${RELEASE_TITLE:-Nightly Build:} ${BUILD_VERSION}" \
     --notes-file "${NOTES_FILE}" \
-    --prerelease
+    --prerelease=false \
+    --latest
 }
 
 publish_versioned_assets() {

@@ -14,6 +14,8 @@ shopt -s shift_verbose
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
 VM_HELPER="${SCRIPT_DIR}/vm-sync-helper.sh"
+CI_TAIL="${SCRIPT_DIR}/ci-log-tail.py"
+BUILD_LOG="${WORKSPACE_DIR}/build.log"
 
 # Ephemeral loopback network setup
 echo "== Generating an ephemeral SSH keypair on the host runner =="
@@ -116,7 +118,7 @@ ssh -i ./id_ed25519 -p 2222 \
      dist_build_version_type='${dist_build_version_type:-}' \
      dist_build_freshness='${dist_build_freshness:-}' \
      dist_build_redistributable='${dist_build_redistributable:-}' \
-     sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | tee "${WORKSPACE_DIR}/build.log"
+     sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | "${CI_TAIL}" "${BUILD_LOG}" 30 5
 
 echo "== Workspace artifact build block completed. Keeping VM alive for extraction phase =="
 
