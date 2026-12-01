@@ -85,9 +85,26 @@ def main() -> int:
                     partial.extend(chunk)
                     last_activity = now
 
-                while b"\n" in partial:
-                    raw_line, _, rest = partial.partition(b"\n")
-                    partial = bytearray(rest)
+                while True:
+                    nl = partial.find(b"\n")
+                    cr = partial.find(b"\r")
+                    if nl == -1 and cr == -1:
+                        break
+
+                    if nl != -1 and (cr == -1 or nl < cr):
+                        idx = nl
+                        step = 1
+                    else:
+                        idx = cr
+                        # Wait for one more byte if \r is the very last byte in buffer
+                        # so it deosn't split a \r\n pair across read chunks
+                        if idx + 1 == len(partial) and not eof:
+                            break
+                        step = 2 if partial[idx + 1 : idx + 2] == b"\n" else 1
+
+                    raw_line = bytes(partial[:idx])
+                    del partial[: idx + step]
+
                     line = raw_line.decode("utf-8", errors="replace") + "\n"
                     log_file.write(line)
                     total_lines += 1
@@ -129,3 +146,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

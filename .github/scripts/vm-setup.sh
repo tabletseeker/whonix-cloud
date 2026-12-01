@@ -118,7 +118,7 @@ ssh -i ./id_ed25519 -p 2222 \
      dist_build_version_type='${dist_build_version_type:-}' \
      dist_build_freshness='${dist_build_freshness:-}' \
      dist_build_redistributable='${dist_build_redistributable:-}' \
-     sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | "${CI_TAIL}" "${BUILD_LOG}" 20 2
+     sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | "${CI_TAIL}" "${BUILD_LOG}" 15 3
 
 echo "== Workspace artifact build block completed. Keeping VM alive for extraction phase =="
 

@@ -35,6 +35,9 @@ RUN_ID="${GITHUB_RUN_ID:-local}"
 NOTES_FILE="${RUNNER_TEMP:-/tmp}/release-notes-${RUN_ID}.md"
 GNUPGHOME="$(mktemp -d)"
 
+# Unique tag used exclusively while the release is an unpublished draft
+STAGING_PREFIX="staging-${RELEASE_TAG}-"
+STAGING_TAG="${STAGING_PREFIX}${RUN_ID}-$$"
 DRAFT_ID=""
 TAG_CREATED=false
 PUBLISH_SUCCEEDED=false
@@ -194,6 +197,21 @@ import_signing_key() {
   git config user.signingkey "${fingerprint}"
 }
 
+cleanup_stale_drafts() {
+  echo "=== Sweep any orphaned staging drafts ==="
+  local stale_id
+
+  while IFS= read -r stale_id; do
+    [[ -z "${stale_id}" ]] && continue
+    echo "Deleting orphaned draft release: ${stale_id}"
+    gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${stale_id}" >/dev/null || true
+  done < <(
+    gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" |
+      jq -r --arg prefix "${STAGING_PREFIX}" --arg tag "${RELEASE_TAG}" \
+        '.[] | select(.draft == true and (.tag_name == "" or .tag_name == $tag or (.tag_name | startswith($prefix)))) | .id'
+  )
+}
+
 sign_and_push_tag() {
   local message="$1"
   local -a tag_args=(-s "${RELEASE_TAG}" "${GITHUB_SHA}" -m "${message}")
@@ -214,12 +232,12 @@ sign_and_push_tag() {
 create_draft_and_upload_assets() {
   local title="$1"
 
-  echo "=== Create draft release and upload assets ==="
+  echo "=== Create draft release and upload assets in parallel ==="
   DRAFT_ID="$(
     gh api \
       --method POST \
       "repos/${GITHUB_REPOSITORY}/releases" \
-      -f tag_name="${RELEASE_TAG}" \
+      -f tag_name="${STAGING_TAG}" \
       -f target_commitish="${GITHUB_SHA}" \
       -f name="${title}" \
       -F body=@"${NOTES_FILE}" \
@@ -233,23 +251,40 @@ create_draft_and_upload_assets() {
     exit 1
   fi
 
-  local asset asset_name encoded_name
-  for asset in "${STAGED_ASSETS[@]}"; do
-    asset_name="$(basename -- "${asset}")"
-    encoded_name="$(
-      python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe="-._~"))' "${asset_name}"
-    )"
-    echo "Uploading ${asset_name} to draft release ${DRAFT_ID}..."
-    gh api \
-      --method POST \
-      "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${DRAFT_ID}/assets?name=${encoded_name}" \
-      -H "Content-Type: application/octet-stream" \
-      --input "${asset}" >/dev/null
-  done
+  gh release upload "${STAGING_TAG}" \
+    --repo "${GITHUB_REPOSITORY}" \
+    --clobber \
+    -- "${STAGED_ASSETS[@]}"
+}
+
+delete_existing_nightly_releases() {
+  echo "=== Delete previous nightly release(s) for ${RELEASE_TAG} ==="
+  local existing_id
+
+  # Direct tag lookup (bypasses pagination/caching)
+  existing_id="$(
+    gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+      --jq '.id' 2>/dev/null || true
+  )"
+  if [[ -n "${existing_id}" && "${existing_id}" != "null" && "${existing_id}" != "${DRAFT_ID}" ]]; then
+    echo "Deleting previous nightly release (by tag): ${existing_id}"
+    gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${existing_id}" >/dev/null
+  fi
+
+  # Sweep any remaining published releases matching the tag
+  while IFS= read -r existing_id; do
+    [[ -z "${existing_id}" || "${existing_id}" == "${DRAFT_ID}" ]] && continue
+    echo "Deleting previous nightly release (by list): ${existing_id}"
+    gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${existing_id}" >/dev/null || true
+  done < <(
+    gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" |
+      jq -r --arg tag "${RELEASE_TAG}" \
+        '.[] | select(.draft == false and .tag_name == $tag) | .id'
+  )
 }
 
 promote_draft_release() {
-  echo "=== Promote draft release ==="
+  echo "=== Promote draft release ${DRAFT_ID} to ${RELEASE_TAG} ==="
   gh api \
     --method PATCH \
     "repos/${GITHUB_REPOSITORY}/releases/${DRAFT_ID}" \
@@ -263,7 +298,7 @@ promote_draft_release() {
 }
 
 main() {
-  local title tag_message existing_id=""
+  local title tag_message
 
   merge_matrix_artifacts
   compose_release_notes
@@ -272,11 +307,7 @@ main() {
 
   if [[ "${BUILD_MODE}" == "nightly" ]]; then
     title="${RELEASE_TITLE:-Nightly Build:} ${BUILD_VERSION}"
-    tag_message="Nightly build ${BUILD_VERSION}"
-    existing_id="$(
-      gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
-        --jq '.id' 2>/dev/null || true
-    )"
+    tag_message="Nightly ${BUILD_VERSION}"
   else
     echo "=== Verify tag and release do not already exist ==="
     if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
@@ -291,11 +322,12 @@ main() {
     tag_message="Release ${RELEASE_TAG}"
   fi
 
+  cleanup_stale_drafts
   create_draft_and_upload_assets "${title}"
   sign_and_push_tag "${tag_message}"
 
-  if [[ -n "${existing_id}" && "${existing_id}" != "null" ]]; then
-    gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${existing_id}" >/dev/null
+  if [[ "${BUILD_MODE}" == "nightly" ]]; then
+    delete_existing_nightly_releases
   fi
 
   promote_draft_release

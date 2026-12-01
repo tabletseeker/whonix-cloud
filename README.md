@@ -15,7 +15,7 @@
 
 <p align="center">
   <strong>Near-Zero Trust, Deterministic, End-to-End Verifiable, CI Build Infrastructure for Kicksecure™ &amp; Whonix™</strong><br>
-  <em> Public Github CI Builds • Vanilla Upstream <code>derivative-maker</code> • Nested KVM Isolation • Rootless Buildah / Podman Containerization • Sequoia-PGP </em>
+  <em> Public Github CI Builds • Vanilla Upstream derivative-maker • Nested KVM Isolation • Rootless Buildah / Podman Containerization • Sequoia-PGP </em>
 </p>
 
 
@@ -107,15 +107,11 @@ Whonix-Cloud **does not**:
 
 The design intent is to make publicly accessible **all** aspects of Whonix/Kicksecure production, while fully maintaining official Kicksecure/Whonix source code integrity and immutability.
 
-See [🔼 Changes & Goals](#-modifications) for further details.
-
 > [!NOTE]
 > This repository tracks upstream `derivative-maker` source code and exclusively makes changes to Github CI
-> orchestration related code, while leaving Whonix/Kicksecure packages or any other official infrastructure completely pristine and unmodified.
+> orchestration, while leaving Whonix/Kicksecure packages or any other official infrastructure completely pristine and unmodified.
 
-
-
-[🔼 Back to Top](#-roadmap--navigation)
+See [🔽 Changes & Goals](#-modifications) for further details.
 
 ---
 
@@ -154,7 +150,9 @@ Removed files:
 ```
 Reason: Upstream CI only runs isolated validation checks and dry run steps that a full build pipeline inherently performs while producing actual release artifacts.
 
-Scope: Deletion
+Scope: Minimal
+
+Priority: Low
 
 Added files:
 ```
@@ -171,11 +169,13 @@ Reason:
 * Upgrade deprecated and semi-closed source (docker) `derivative-maker-docker`
   * This docker implementation for derivative-maker was originally designed ([whonix-builder](https://github.com/tabletseeker/whonix_builder)) and later refined/contributed upstream by @tabletseeker.
   * The new `derivative-maker-oci` improves systemd initialization, modernizes/simplifies the codebase using buildah and enables the use of multiple (open) engines, i.e. podman, nerdctl, buildah, colima etc.
-  * See [🔼 Derivative-Maker-OCI](https://github.com/tabletseeker/whonix-cloud/blob/master/oci/README.md) to view the full oci documentation.
+  * See [🔽 Derivative-Maker-OCI](https://github.com/tabletseeker/whonix-cloud/blob/master/oci/README.md) to view the full oci documentation.
 * Establish signing setup and buildconfig.d optimization
 * Implement Whonix-Cloud™ CI Workflows and Scripts
 
-Scope: Addition
+Scope: Medium
+
+Priority: High
 
 Modified derivative-maker files:
 
@@ -186,6 +186,8 @@ Modified derivative-maker files:
   * PR URL: https://github.com/adrelanos/derivative-maker/pull/5
 
   Scope: Minimal
+
+  Priority: Low
 
 @tabletseeker upstream commits:
 https://github.com/adrelanos/derivative-maker/commits?author=tabletseeker&before=077c50645bebdb4d871abdb91a55a6f2f8a63701+35
@@ -215,10 +217,8 @@ Ready-to-use VM images are published through
 
 
 > [!Tip]
-> Nightly builds update an existing GitHub Release in place (gh release edit) rather than recreating it. This design is intentional and good practice.
-> Because GitHub permanently locks a release's published_at timestamp to the exact date it was first created, ignoring subsequent asset uploads or edits, the UI continues to show the original date the nightly release was originally made rather than when it was last built, i.e. every 24h. The nightly assets or actions will show the actual release time frame.
-
-<img src="media/nightly_publish.png" height="40%" width="40%" alt="Nightly Release date"> <img src="media/nightly_date.png" height="55%" width="55%" alt="True nightly asset date">
+> Nightly builds stage all assets into a draft release under a temporary staging tag, before atomically promoting the draft to a nightly release.
+> This ensures the release timestamp reflects the exact moment each new nightly goes live while preventing 404 errors or partial asset states during uploads.
 
 ### Release artifact layout
 
@@ -480,12 +480,12 @@ The guest is disposable and is stopped after artifact and cache transfer.
 
 These two scripts form a two-stage **Build → Verify** pipeline designed for automated CI/CD runners and local VM provisioning:
 
-1. **Build Stage (`build-debian-base-image.sh`)**
+1. **Build Stage (`.github/scripts/build-debian-base-image.sh`)**
    * **Fetch:** Shallow-clone the pinned commit SHA from the Debian Salsa Git repository.
    * **Compile:** Build the raw image via `make image_trixie_generic_amd64`.
    * **Package:** Convert the `.raw` image to `.qcow2`, resize the virtual disk, and emit the `.qcow2.buildinfo` provenance manifest.
 
-2. **Verify Stage (`verify-debian-base.sh`)**
+2. **Verify Stage (`.github/scripts/verify-debian-base.sh`)**
    * **Guard:** Validate file presence and reject symlinks or empty artifacts.
    * **Audit:** Parse the `.buildinfo` schema and verify the cryptographic `SHA-512` digest.
    * **Inspect:** Confirm QCOW2 structural invariants (`format`, `virtual-size`, no backing file) and exit `0` when ready for deployment.
@@ -502,7 +502,7 @@ These two scripts form a two-stage **Build → Verify** pipeline designed for au
 
 ---
 
-### 1. Base Image Builder (`build-debian-base-image.sh`)
+### 1. Base Image Builder
 
 Automates fetching a pinned revision of `debian-cloud-images` from Debian Salsa, building the generic `amd64` Trixie image, and packaging it into a resized QCOW2 disk with reproducible build metadata.
 
@@ -533,7 +533,7 @@ Automates fetching a pinned revision of `debian-cloud-images` from Debian Salsa,
 
 ---
 
-### 2. Base Image Verifier (`verify-debian-base.sh`)
+### 2. Base Image Verifier
 
 Acts as an automated quality and security gate before uploading, caching, or booting a built image. It ensures the artifact has not been tampered with, truncated, or misconfigured.
 
