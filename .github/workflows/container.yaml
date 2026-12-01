@@ -156,24 +156,16 @@ jobs:
           ARCH: ${{ inputs.arch }}
           RUN_ID: ${{ github.run_id }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
-        run: |
-          if [ "${FRESHNESS}" = "frozen" ]; then
-            tier="frozen-${SNAP_HASH}"
-          else
-            tier="current-$(date -u +%G-W%V)"
-          fi
-          prefix="approx-trixie-${tier}-${ARCH}-"
-          {
-            echo "tier=${tier}"
-            echo "approx_prefix=${prefix}"
-            echo "approx_key=${prefix}${RUN_ID}-${ARTIFACT_ID}"
-          } | tee -a -- "${GITHUB_OUTPUT}"
+        run: ./.github/scripts/resolve-cache-meta.sh
 
       - name: Prepare Debian Trixie Base Image
         uses: ./.github/actions/prepare-debian-base
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Cache Derivative Maker OCI Image
-        uses: actions/cache@v5
+      - name: Restore Derivative Maker OCI Image
+        id: restore-oci
+        uses: actions/cache/restore@v5
         with:
           path: oci-image.tar.zst
           key: >-
@@ -229,13 +221,30 @@ jobs:
         shell: bash
         run: ./.github/scripts/vm-sync-helper.sh shutdown-vm "${GITHUB_WORKSPACE}/qemu.pid"
 
+      - name: Save Derivative Maker OCI Image
+        id: save-oci
+        if: steps.restore-oci.outputs.cache-hit != 'true' && hashFiles('oci-image.tar.zst') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: oci-image.tar.zst
+          key: ${{ steps.restore-oci.outputs.cache-primary-key }}
+
+      - name: Prune Superseded OCI Caches
+        if: steps.restore-oci.outputs.cache-hit != 'true' && steps.save-oci.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRUNE_REGEX: ${{ steps.cache-meta.outputs.oci_prune_regex }}
+        run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
+
       - name: Update Approx Package Repository Cache
         if: success() && inputs.update_approx_cache
         uses: ./.github/actions/update-approx-cache
         with:
           before_size: ${{ steps.approx-before.outputs.size_approx }}
           cache_key: ${{ steps.cache-meta.outputs.approx_key }}
-          cache_prefix: ${{ steps.cache-meta.outputs.approx_prefix }}
+          prune_regex: ${{ steps.cache-meta.outputs.approx_prune_regex }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload Staged Build Outputs
@@ -246,5 +255,4 @@ jobs:
           path: release-staging/
           if-no-files-found: error
           retention-days: 1
-
 

@@ -15,6 +15,7 @@ shopt -s shift_verbose
 : "${BUILD_VERSION:?BUILD_VERSION is required}"
 : "${RELEASE_TAG:?RELEASE_TAG is required}"
 : "${GITHUB_SHA:?GITHUB_SHA is required}"
+: "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 : "${CI_PRIVATE_KEY:?CI_PRIVATE_KEY is required}"
 : "${GH_TOKEN:?GH_TOKEN is required}"
 
@@ -29,15 +30,12 @@ ARTIFACT_ROOT="${WORKSPACE}/release-artifacts"
 MERGED_DIR="${WORKSPACE}/release-merged"
 NOTES_DIR="${WORKSPACE}/release-notes-parts"
 RENDERER="${SCRIPT_DIR}/render-notes.py"
-GIT_URL="${GIT_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-tabletseeker/whonix-cloud}}"
+GIT_URL="${GIT_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}}"
 RUN_ID="${GITHUB_RUN_ID:-local}"
 NOTES_FILE="${RUNNER_TEMP:-/tmp}/release-notes-${RUN_ID}.md"
 GNUPGHOME="$(mktemp -d)"
-BACKUP_REF="refs/rollback/nightly-${RUN_ID}"
 
-TAG_WAS_UPDATED=false
-TAG_EXISTED=false
-RELEASE_CREATED=false
+DRAFT_ID=""
 TAG_CREATED=false
 PUBLISH_SUCCEEDED=false
 
@@ -64,18 +62,12 @@ should_skip_matrix_file() {
 rollback_publication() {
   echo "ERROR: Publication failed; attempting cleanup." >&2
 
-  if [[ "${RELEASE_CREATED}" == "true" ]]; then
-    gh release delete "${RELEASE_TAG}" --yes || true
+  if [[ -n "${DRAFT_ID}" && "${DRAFT_ID}" != "null" ]]; then
+    gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${DRAFT_ID}" >/dev/null 2>&1 || true
   fi
 
   if [[ "${BUILD_MODE}" == "release" && "${TAG_CREATED}" == "true" ]]; then
-    git push origin --delete "refs/tags/${RELEASE_TAG}" || true
-  elif [[ "${BUILD_MODE}" == "nightly" && "${TAG_WAS_UPDATED}" == "true" ]]; then
-    if [[ "${TAG_EXISTED}" == "true" ]]; then
-      git push --force origin "${BACKUP_REF}:refs/tags/${RELEASE_TAG}" || true
-    else
-      git push origin --delete "refs/tags/${RELEASE_TAG}" || true
-    fi
+    git push origin --delete "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1 || true
   fi
 }
 
@@ -202,143 +194,111 @@ import_signing_key() {
   git config user.signingkey "${fingerprint}"
 }
 
-tag_release() {
-  if [[ "${BUILD_MODE}" == "nightly" ]]; then
-    echo "=== Prepare rolling nightly tag ==="
-
-    if git ls-remote --exit-code --tags origin \
-      "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
-      TAG_EXISTED=true
-      git fetch --force origin \
-        "refs/tags/${RELEASE_TAG}:${BACKUP_REF}"
-    fi
-
-    git tag -s -f "${RELEASE_TAG}" "${GITHUB_SHA}" \
-      -m "Nightly build ${BUILD_VERSION}"
-    git verify-tag "${RELEASE_TAG}"
-    git push --force origin "refs/tags/${RELEASE_TAG}"
-    TAG_WAS_UPDATED=true
-  else
-    echo "=== Create versioned signed release tag ==="
-
-    if git ls-remote --exit-code --tags origin \
-      "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
-      echo "ERROR: Release tag already exists: ${RELEASE_TAG}" >&2
-      exit 1
-    fi
-
-    git tag -s "${RELEASE_TAG}" "${GITHUB_SHA}" \
-      -m "Release ${RELEASE_TAG}"
-    git verify-tag "${RELEASE_TAG}"
-    git push origin "refs/tags/${RELEASE_TAG}"
-    TAG_CREATED=true
-  fi
-}
-
-ensure_release_exists() {
-  echo "=== Create or update GitHub Release ==="
-
-  if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-    if [[ "${BUILD_MODE}" == "release" ]]; then
-      echo "ERROR: A release already exists for ${RELEASE_TAG}." >&2
-      exit 1
-    fi
-    return
-  fi
+sign_and_push_tag() {
+  local message="$1"
+  local -a tag_args=(-s "${RELEASE_TAG}" "${GITHUB_SHA}" -m "${message}")
+  local -a push_args=(origin "refs/tags/${RELEASE_TAG}")
 
   if [[ "${BUILD_MODE}" == "nightly" ]]; then
-    gh release create "${RELEASE_TAG}" \
-      --verify-tag \
-      --title "${RELEASE_TITLE:-Nightly Build:}" \
-      --notes-file "${NOTES_FILE}" \
-      --latest
-  else
-    gh release create "${RELEASE_TAG}" \
-      --verify-tag \
-      --title "${RELEASE_TITLE:-Production Release:} ${BUILD_VERSION}" \
-      --notes-file "${NOTES_FILE}"
+    tag_args=(-f "${tag_args[@]}")
+    push_args=(--force "${push_args[@]}")
   fi
 
-  RELEASE_CREATED=true
+  echo "=== Sign and push release tag: ${RELEASE_TAG} ==="
+  git tag "${tag_args[@]}"
+  git verify-tag "${RELEASE_TAG}"
+  git push "${push_args[@]}"
+  TAG_CREATED=true
 }
 
-build_staged_asset_set() {
-  declare -gA STAGED_ASSET_NAMES=()
+create_draft_and_upload_assets() {
+  local title="$1"
 
+  echo "=== Create draft release and upload assets ==="
+  DRAFT_ID="$(
+    gh api \
+      --method POST \
+      "repos/${GITHUB_REPOSITORY}/releases" \
+      -f tag_name="${RELEASE_TAG}" \
+      -f target_commitish="${GITHUB_SHA}" \
+      -f name="${title}" \
+      -F body=@"${NOTES_FILE}" \
+      -F draft=true \
+      -F prerelease=false \
+      --jq '.id'
+  )"
+
+  if [[ -z "${DRAFT_ID}" || "${DRAFT_ID}" == "null" ]]; then
+    echo "ERROR: Failed to create draft release." >&2
+    exit 1
+  fi
+
+  local asset asset_name encoded_name
   for asset in "${STAGED_ASSETS[@]}"; do
-    STAGED_ASSET_NAMES["$(basename -- "${asset}")"]=1
+    asset_name="$(basename -- "${asset}")"
+    encoded_name="$(
+      python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe="-._~"))' "${asset_name}"
+    )"
+    echo "Uploading ${asset_name} to draft release ${DRAFT_ID}..."
+    gh api \
+      --method POST \
+      "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${DRAFT_ID}/assets?name=${encoded_name}" \
+      -H "Content-Type: application/octet-stream" \
+      --input "${asset}" >/dev/null
   done
 }
 
-delete_replaced_nightly_assets() {
-  local old_asset
+promote_draft_release() {
+  echo "=== Promote draft release ==="
+  gh api \
+    --method PATCH \
+    "repos/${GITHUB_REPOSITORY}/releases/${DRAFT_ID}" \
+    -f tag_name="${RELEASE_TAG}" \
+    -f target_commitish="${GITHUB_SHA}" \
+    -F draft=false \
+    -F prerelease=false \
+    -f make_latest="true" >/dev/null
 
-  while IFS= read -r old_asset; do
-    [[ -z "${old_asset}" ]] && continue
-
-    if [[ -n "${STAGED_ASSET_NAMES["${old_asset}"]+present}" ]]; then
-      gh release delete-asset "${RELEASE_TAG}" "${old_asset}" --yes
-    fi
-  done < <(
-    gh release view "${RELEASE_TAG}" \
-      --json assets \
-      --jq '.assets[].name'
-  )
-}
-
-delete_stale_nightly_assets() {
-  local old_asset
-
-  while IFS= read -r old_asset; do
-    [[ -z "${old_asset}" ]] && continue
-
-    if [[ -z "${STAGED_ASSET_NAMES["${old_asset}"]+present}" ]]; then
-      gh release delete-asset "${RELEASE_TAG}" "${old_asset}" --yes
-    fi
-  done < <(
-    gh release view "${RELEASE_TAG}" \
-      --json assets \
-      --jq '.assets[].name'
-  )
-}
-
-publish_nightly_assets() {
-  echo "=== Replace rolling nightly assets ==="
-
-  build_staged_asset_set
-  delete_replaced_nightly_assets
-  gh release upload "${RELEASE_TAG}" "${STAGED_ASSETS[@]}"
-  delete_stale_nightly_assets
-
-  gh release edit "${RELEASE_TAG}" \
-    --title "${RELEASE_TITLE:-Nightly Build:} ${BUILD_VERSION}" \
-    --notes-file "${NOTES_FILE}" \
-    --prerelease=false \
-    --latest
-}
-
-publish_versioned_assets() {
-  gh release upload "${RELEASE_TAG}" "${STAGED_ASSETS[@]}"
-  gh release edit "${RELEASE_TAG}" --notes-file "${NOTES_FILE}"
+  DRAFT_ID=""
 }
 
 main() {
+  local title tag_message existing_id=""
+
   merge_matrix_artifacts
   compose_release_notes
   collect_staged_assets
   import_signing_key
-  tag_release
-  ensure_release_exists
 
   if [[ "${BUILD_MODE}" == "nightly" ]]; then
-    publish_nightly_assets
+    title="${RELEASE_TITLE:-Nightly Build:} ${BUILD_VERSION}"
+    tag_message="Nightly build ${BUILD_VERSION}"
+    existing_id="$(
+      gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+        --jq '.id' 2>/dev/null || true
+    )"
   else
-    publish_versioned_assets
+    echo "=== Verify tag and release do not already exist ==="
+    if git ls-remote --exit-code --tags origin "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+      echo "ERROR: Release tag already exists: ${RELEASE_TAG}" >&2
+      exit 1
+    fi
+    if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+      echo "ERROR: A release already exists for ${RELEASE_TAG}." >&2
+      exit 1
+    fi
+    title="${RELEASE_TITLE:-Production Release:} ${BUILD_VERSION}"
+    tag_message="Release ${RELEASE_TAG}"
   fi
 
-  if [[ "${BUILD_MODE}" == "nightly" && "${TAG_EXISTED}" == "true" ]]; then
-    git update-ref -d "${BACKUP_REF}" || true
+  create_draft_and_upload_assets "${title}"
+  sign_and_push_tag "${tag_message}"
+
+  if [[ -n "${existing_id}" && "${existing_id}" != "null" ]]; then
+    gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${existing_id}" >/dev/null
   fi
+
+  promote_draft_release
 
   PUBLISH_SUCCEEDED=true
   echo "=== Publication completed: ${RELEASE_TAG} ==="

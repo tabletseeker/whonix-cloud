@@ -23,15 +23,13 @@ echo "== Cloning repository into guest workspace =="
 mkdir -p "${VM_WORKDIR}"
 
 git clone \
-  --single-branch \
-  --branch "${GIT_BRANCH}" \
-  --recurse-submodules \
+  --jobs=4 \
   "${GIT_URL}" \
   "${VM_WORKDIR}"
 
 git -C "${VM_WORKDIR}" fetch --tags --force origin "${GITHUB_SHA}"
 git -C "${VM_WORKDIR}" checkout --detach "${GITHUB_SHA}"
-git -C "${VM_WORKDIR}" submodule update --init --recursive
+git -C "${VM_WORKDIR}" submodule update --init --recursive --jobs=4
 
 echo "== Launching release pipeline =="
 cd "${VM_WORKDIR}"

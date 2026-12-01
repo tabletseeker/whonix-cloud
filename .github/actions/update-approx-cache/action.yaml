@@ -16,8 +16,8 @@ inputs:
   cache_key:
     description: Primary cache key to save under
     required: true
-  cache_prefix:
-    description: Key prefix for pruning superseded weekly caches
+  prune_regex:
+    description: Regex matching superseded approx cache keys to prune
     required: true
   github_token:
     description: GitHub token with actions:write permission for cache pruning
@@ -53,17 +53,6 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github_token }}
-        APPROX_PREFIX: ${{ inputs.cache_prefix }}
-      run: |
-        if [[ "${APPROX_PREFIX}" =~ ^approx-trixie-frozen-[^-]+-([^-]+)-$ ]]; then
-          prune_regex="^approx-trixie-frozen-[^-]+-${BASH_REMATCH[1]}-"
-        else
-          prune_regex="^${APPROX_PREFIX}"
-        fi
-        export prune_regex
-
-        gh cache list --repo "${{ github.repository }}" --limit 100 --json id,key,createdAt \
-          --jq '[.[] | select(.key | test(env.prune_regex))] | sort_by(.createdAt) | .[:-1] | .[].id' | \
-          xargs -r -n 1 gh cache delete --repo "${{ github.repository }}"
-
+        PRUNE_REGEX: ${{ inputs.prune_regex }}
+      run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
 

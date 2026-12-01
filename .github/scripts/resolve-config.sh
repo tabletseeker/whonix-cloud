@@ -31,15 +31,6 @@ cleanup="${INPUT_CLEANUP:-false}"
 
 # Event-specific overrides
 case "${EVENT_NAME}:${EVENT_SCHEDULE:-}" in
-  "push:")
-    build_mode="cache"
-    matrix_assets="frozen-cache-amd64"
-    dist_build_redistributable="false"
-    freshness="frozen"
-    allow_untagged="true"
-    allow_uncommitted="true"
-    remote_derivative_packages="true"
-    ;;
   "schedule:0 6 * * *")
     build_mode="nightly"
     matrix_assets="cli-vm-amd64 kicksecure-lxqt-amd64-vm whonix-lxqt-amd64-vm"

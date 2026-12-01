@@ -5,12 +5,6 @@
 name: Whonix Cloud Matrix
 
 on:
-  push:
-    branches:
-      - master
-    paths:
-      - "build_sources/frozen-snapshot-timestamp"
-
   workflow_dispatch:
     inputs:
       build_mode:
@@ -111,7 +105,6 @@ concurrency:
     whonix-cloud-${{
       inputs.version_prefix || vars.DEFAULT_VERSION_PREFIX
     }}-${{
-      (github.event_name == 'push') && 'cache-frozen' ||
       (github.event_name == 'schedule' && github.event.schedule == '5 0 * * 1') && 'cache-current' ||
       (github.event_name == 'schedule' && github.event.schedule == '0 6 * * *') && 'nightly' ||
       (inputs.build_mode || 'release')

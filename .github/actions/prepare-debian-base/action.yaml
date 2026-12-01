@@ -3,7 +3,7 @@
 ## All rights reserved by the repository maintainer
 
 name: Prepare Debian Trixie Base Image
-description: Restore or build, verify, and cache the base Debian Trixie QCOW2 VM image.
+description: Restore or build, verify, cache, and prune the base Debian Trixie QCOW2 VM image.
 
 inputs:
   output_path:
@@ -14,6 +14,9 @@ inputs:
     description: Target virtual disk size
     required: false
     default: 75G
+  github_token:
+    description: GitHub token with actions:write permission for cache pruning
+    required: true
 
 runs:
   using: composite
@@ -63,6 +66,7 @@ runs:
         "${{ inputs.output_path }}"
 
     - name: Save Debian Trixie Base Image
+      id: save-base-image
       if: steps.restore-base-image.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
@@ -70,4 +74,12 @@ runs:
           ${{ inputs.output_path }}
           ${{ inputs.output_path }}.buildinfo
         key: ${{ steps.restore-base-image.outputs.cache-primary-key }}
+
+    - name: Prune Superseded Debian Base Images
+      if: steps.restore-base-image.outputs.cache-hit != 'true' && steps.save-base-image.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+      run: ./.github/scripts/prune-old-cache.sh '^debian-trixie-base-'
 

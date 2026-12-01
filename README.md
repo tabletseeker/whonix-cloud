@@ -1560,7 +1560,9 @@ reproducible defects. Never include private keys or tokens.
 
 **Huge** thanks to **Patrick** aka @adrelanos and his awesome team for `derivative-maker` and their pioneering work on security-hardened Debian derivatives, as well as the **Debian Cloud Team** for `debian-cloud-images`!
 
-🎉 HulaHoopWhonix, Mycobee, velnias75, GavinPacini, Algernon-01, JasonJAyalaP, onions-knight, coquizen. Karim13014, HulaHoop0, unman, alisa-rend, JeremyRand 🎉
+🎉 ArrayBolt3 HulaHoopWhonix, Mycobee, velnias75, GavinPacini, Algernon-01, JasonJAyalaP, onions-knight, coquizen. Karim13014, HulaHoop0, unman, alisa-rend, JeremyRand 🎉
+
+**Please support the original project!**
 
 - [derivative-maker](https://github.com/adrelanos/derivative-maker)
 - [Kicksecure](https://www.kicksecure.com/)
