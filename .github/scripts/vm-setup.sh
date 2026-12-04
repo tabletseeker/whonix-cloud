@@ -103,12 +103,8 @@ ssh -i ./id_ed25519 -p 2222 \
      CHOSEN_VERSION='${CHOSEN_VERSION:-}' \
      GIT_URL='${GIT_URL:-}' \
      GIT_BRANCH='${GIT_BRANCH:-}' \
-     GITHUB_TOKEN='${GITHUB_TOKEN:-}' \
      GITHUB_SHA='${GITHUB_SHA:-}' \
      INTERACTIVE='${INTERACTIVE:-}' \
-     CI_PRIVATE_KEY='${CI_PRIVATE_KEY:-}' \
-     KEY_DIR='${KEY_DIR:-/home/debian/.key_mnt}' \
-     KEY_FILE='${KEY_FILE:-/home/debian/.key_mnt/my-private-key.asc}' \
      DERIVATIVE_APT_REPOSITORY_OPTS='${DERIVATIVE_APT_REPOSITORY_OPTS:-}' \
      flavor_meta_packages_to_install='${flavor_meta_packages_to_install:-}' \
      install_package_list='${install_package_list:-}' \

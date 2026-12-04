@@ -47,7 +47,9 @@ ARCHITECTURE_PATTERN = "|".join(re.escape(arch) for arch in ARCHITECTURES)
 
 SKIP_SUPPORT_FILES = {
     "derivative.asc",
+    "derivative-maker-openpgp.asc",
     "kicksecure-developer-patrick.asc",
+    "whonix-developer-patrick.asc",
     "mullvad-keyring.asc",
     "oracle_vbox_2016.asc",
     "tbb-team.asc",
@@ -285,13 +287,10 @@ important = {
         path.name.startswith("derivative-maker-source-")
         and path.name.lower().endswith(".xz")
     )
-    or (
-        path.name.lower().endswith(".asc")
-        and (
-            path.name.lower() == "whonix-developer-patrick.asc"
-            or path.name.lower().startswith("derivative-maker-openpgp")
-        )
-    )
+    or path.name.lower() in {
+        "whonix-developer-tabletseeker.asc",
+        "derivative-maker-signify.pub",
+    }
 }
 
 print("### 🔢 Quick SHA-512 Checksums\n")

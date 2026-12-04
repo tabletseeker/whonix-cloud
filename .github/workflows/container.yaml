@@ -96,10 +96,6 @@ on:
         required: true
         type: boolean
 
-    secrets:
-      CI_PRIVATE_KEY:
-        required: true
-
 jobs:
   dm-build-official:
     name: ${{ inputs.version }}
@@ -192,10 +188,6 @@ jobs:
       - name: Execute Build Pipeline
         shell: bash
         env:
-          CI_PRIVATE_KEY: ${{ secrets.CI_PRIVATE_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KEY_DIR: "/home/debian/.key_mnt"
-          KEY_FILE: "/home/debian/.key_mnt/my-private-key.asc"
           GIT_URL: "${{ github.server_url }}/${{ github.repository }}"
           GIT_BRANCH: ${{ github.ref_name }}
           INTERACTIVE: "false"

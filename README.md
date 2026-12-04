@@ -65,15 +65,21 @@ Maintained by Whonix contributors, Whonix-Cloud™ aims to provide maximum trans
 > While public logs and build tracing vastly improve reproducibility, they do not eliminate trust in the GitHub infrastructure or Debian package mirrors.
 > **Always** review the exact source revision and verify signatures with the prescribed keys obtained through trusted channels.
 
-**Whonix-Cloud™** coordinates Github CI builds of Kicksecure and Whonix by:
+### Purpose & Architecture
 
-- Resolving workflow events and dispatch inputs.
-- Validating JSON matrix descriptors.
-- Preparing a Debian Trixie guest VM under QEMU/KVM.
-- Running derivative-maker in a Buildah-built OCI environment.
-- Restoring and exporting build caches.
-- Staging logs and artifacts.
-- Publishing signed, versioned or rolling GitHub Releases.
+**Whonix-Cloud™** has two core objectives:
+1. **Upstream Contingency:** Provide an independent, verifiable build pipeline in case upstream infrastructure is ever compromised or unavailable.
+2. **Public, Auditable Production:** Make the end-to-end creation of Kicksecure and Whonix images completely transparent, reproducible, and publicly observable via GitHub Actions.
+
+To achieve this, build coordination and automation adheres to the following principals:
+
+- **Resolving** workflow events and matrix dispatch.
+- **Provisioning** an isolated Debian Trixie guest VM under QEMU/KVM.
+- **Executing** `derivative-maker` inside a Podman OCI compliant container.
+- **Restoring** `approx` APT, base image and OCI caches.
+- **Staging** complete build logs, manifests, and SHA-512 checksums.
+- **Signing** all (isolated) artifacts with **Sequoia OpenPGP** and **Signify** (upstream convention).
+- **Publishing**  Official Production or rolling Nightly Releases.
 
 | Goal | Start with |
 | :--- | :--- |
@@ -94,7 +100,7 @@ Whonix-Cloud **does**:
 - Generate and validate descriptor-driven matrices.
 - Resolve source revisions, versions, tags, and publication targets.
 - Isolate builds behind runner, guest VM, and OCI container boundaries.
-- Collect detailed logs, manifests, checksums, and signatures.
+- Produce detailed logs, manifests, checksums, and signatures.
 - Preserve a public, inspectable workflow trace of the entire pipeline.
 
 Whonix-Cloud **does not**:
@@ -176,18 +182,6 @@ Reason:
 Scope: Medium
 
 Priority: High
-
-Modified derivative-maker files:
-
-* build-steps.d/5200_prepare-release - Commit [e2f92e0](https://github.com/tabletseeker/whonix-cloud/commit/e2f92e0c4bcb7c16809a4283fd55635c7ae62642)
-
-  Reason: Minor Bug fix - Upstream's version fails to export a signing key.
-  * Pull Request: Active
-  * PR URL: https://github.com/adrelanos/derivative-maker/pull/5
-
-  Scope: Minimal
-
-  Priority: Low
 
 @tabletseeker upstream commits:
 https://github.com/adrelanos/derivative-maker/commits?author=tabletseeker&before=077c50645bebdb4d871abdb91a55a6f2f8a63701+35
@@ -286,9 +280,9 @@ It does not authenticate the publisher.
 
 ```sh
 sq verify \
-  --signer-file derivative-maker-openpgp.asc \
-  --detached Kicksecure-LXQt-<version>.Intel_AMD64.qcow2.libvirt.xz.asc \
-  Kicksecure-LXQt-<version>.Intel_AMD64.qcow2.libvirt.xz
+  --signer-file whonix-developer-tabletseeker.asc \
+  --signature-file Kicksecure-CLI-<version>.Intel_AMD64.qcow2.libvirt.xz.asc \
+  Kicksecure-CLI-<version>.Intel_AMD64.qcow2.libvirt.xz
 ```
 
 Obtain the signing certificate through a trusted channel. Adapt the filename
@@ -296,9 +290,16 @@ and certificate to the selected Release.
 
 ### 5. Verify Signify
 
-Use the signify key and `.sig` filename published for the selected build.
+Signify uses a separate Ed25519 key system independent of OpenPGP. Download **`whonix-cloud-signify.pub`** and the matching `.sig` file (published for metadata, `.sha512sums`, `.dm-buildinfo`, and `.torrent` files under 10 MB) from the GitHub Release, then verify:
 
-OpenPGP and Signify signatures use separate key systems.
+```bash
+signify-openbsd -V \
+  -p whonix-cloud-signify.pub \
+  -m <artifact-filename> \
+  -x <artifact-filename>.sig
+```
+> [!NOTE]
+> On OpenBSD, the command is `signify`; on Debian install `signify-openbsd`.
 
 ### 6. Extract only after verification
 
@@ -1034,30 +1035,15 @@ A pinned source reduces mutability but does not establish source trust.
 
 ### Signing setup
 
-`help-steps/ci-signing-setup` prepares signing and repository policy checks:
+`help-steps/ci-signing-setup` prepares isolated container build signing and upstream policy verification without exposing production credentials to the build VM:
 
-- Requires a release tag and private-key file.
-- Refuses an uncommitted worktree unless explicitly allowed.
-- Imports the key into GnuPG.
-- Attempts Sequoia-PGP key and certificate import.
-- Resolves the secret key fingerprint.
-- Links certificates to configured identities where supported.
-- Creates or reuses a Signify key pair.
-- Writes CI build configuration.
-- Signs and verifies tags in non-cache modes.
-- Runs upstream sanity and signing helpers.
+- Requires `RELEASE_TAG` and refuses an uncommitted worktree unless explicitly allowed.
+- Generates ephemeral throwaway OpenPGP keys via `help-steps/signing-key-create` and writes `/home/user/buildconfig.d/openpgp-policy.toml` (preserving maintainer keys for commit verification).
+- Writes CI overrides to `/home/user/buildconfig.d/30_ci-override.conf`.
+- In `cache` mode, appends cache-oriented `SKIP_SCRIPTS` and exits before tag signing.
+- In `release` and `nightly` modes, configures repo-local Git signing via `help-steps/sq-git-wrapper`, removes competing local tags on `HEAD`, signs and verifies `${RELEASE_TAG}`, runs `signing-key-test`, and runs `git_sanity_test` across the repository and submodules.
 
-In cache mode, signing setup adds cache-oriented skip configuration and returns
-before normal tag and repository-sanity work.
-
-In release and nightly modes, signing setup:
-
-- Configures the Git signing identity.
-- Removes competing local tags from `HEAD`.
-- Signs the resolved release tag.
-- Verifies the tag.
-- Runs signing-key tests.
-- Runs `git_sanity_test` against the repository and submodules.
+Production OpenPGP (`.asc`), Signify (`.sig`), and Git tag signatures are applied later in a separate, environment-gated publication job (`publish-release.sh`) after build artifacts leave the VM.
 
 ### Signature types
 
@@ -1165,11 +1151,11 @@ In nightly mode:
 
 | Name | Type | Purpose |
 | :--- | :--- | :--- |
-| `CI_PRIVATE_KEY` | Repository secret | OpenPGP signing key |
-| `GITHUB_TOKEN` | Automatic token | Cache, tag, and release operations |
+| `CI_PRIVATE_KEY` | Environment secret | Production OpenPGP signing key (`publish-release.sh`) |
+| `CI_SIGNIFY_PRIVATE_KEY` | Environment secret | Production Signify private key (`publish-release.sh`) |
+| `CI_SIGNIFY_PUBLIC_KEY` | Environment secret | Production Signify public key (`publish-release.sh`) |
+| `GITHUB_TOKEN` | Automatic token | Cache, tag, and GitHub Release operations |
 | `DEFAULT_VERSION_PREFIX` | Repository variable | Default numeric version family |
-
-Never place signing key material in logs or artifacts.
 
 ### Event overrides
 

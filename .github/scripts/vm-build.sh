@@ -13,12 +13,6 @@ shopt -s shift_verbose
 
 VM_WORKDIR="/home/debian/build-workspace"
 
-echo "== Guest Subsystem: Initializing key space =="
-mkdir -p "${KEY_DIR}"
-
-printf '%s' "${CI_PRIVATE_KEY}" > "${KEY_FILE}"
-chmod 400 "${KEY_FILE}"
-
 echo "== Cloning repository into guest workspace =="
 mkdir -p "${VM_WORKDIR}"
 

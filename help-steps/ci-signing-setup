@@ -14,9 +14,6 @@ shopt -s shift_verbose
 SOURCE_DIR="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" && pwd )"
 REPO_ROOT="$( dirname -- "${SOURCE_DIR}" )"
 OCI_USER="user"
-PRIVATE_KEY_PATH="${PRIVATE_KEY_PATH:-/home/${OCI_USER}/.local/share/my-private-key.asc}"
-GIT_GITHUB_EMAIL="${GIT_GITHUB_EMAIL:-tabletseeker-ci@protonmail.com}"
-GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-tabletseeker/whonix-cloud}"
 SIGNIFY_DIR="/home/${OCI_USER}/.signify"
 DM_CONFIG_DIR="/home/${OCI_USER}/buildconfig.d"
 SSH_DIR="/home/${OCI_USER}/.ssh"
@@ -31,20 +28,11 @@ if [[ -z "${RELEASE_TAG:-}" ]]; then
   exit 1
 fi
 
-echo "INFO: release tag = ${RELEASE_TAG}"
-echo "INFO: repo = ${REPO_ROOT}"
-
 if ! git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "CRITICAL ERROR: ${REPO_ROOT} is not a valid git work tree." >&2
   exit 1
 fi
 
-if [[ ! -f "${PRIVATE_KEY_PATH}" ]]; then
-  echo "CRITICAL ERROR: signing key asset missing at ${PRIVATE_KEY_PATH}" >&2
-  exit 1
-fi
-
-# Worktree safety check. If you want to allow dirty trees, make this explicit and controlled.
 if [[ "${ALLOW_UNCOMMITTED:-false}" != "true" ]]; then
   if ! git -C "${REPO_ROOT}" diff --quiet --ignore-submodules --exit-code; then
     echo "CRITICAL ERROR: repo is dirty; refusing to create a release tag." >&2
@@ -53,36 +41,9 @@ if [[ "${ALLOW_UNCOMMITTED:-false}" != "true" ]]; then
   fi
 fi
 
-# Import the private key into gpg. This is a local keyring operation, not a repo mutation.
-gpg --batch --import "${PRIVATE_KEY_PATH}"
-
-# Sequoia import if available.
-if command -v sq >/dev/null 2>&1; then
-  sq key import "${PRIVATE_KEY_PATH}" || true
-  sq cert import "${PRIVATE_KEY_PATH}" || true
-fi
-
-# Resolve fingerprint used by the project.
-GPG_FINGERPRINT="$(gpg --list-secret-keys --with-colons "${DEBEMAIL}" 2>/dev/null | awk -F: '$1=="fpr" { print $10; exit }')"
-
-if [[ -z "${GPG_FINGERPRINT}" ]]; then
-  echo "CRITICAL ERROR: could not resolve GPG fingerprint for ${DEBEMAIL}" >&2
-  exit 1
-fi
-
-# Link the cert to the relevant identities in the Sequoia keystore.
-sq pki link add --cert "${GPG_FINGERPRINT}" --email "${DEBEMAIL}" || true
-sq pki link add --cert "${GPG_FINGERPRINT}" --email "${GIT_GITHUB_EMAIL}" || true
-
-# Signify key creation - signing-key-create
-if [[ ! -f "${SIGNIFY_DIR}/keyname.sec" ]]; then
-    echo "INFO: Generating local fork signify signing key..."
-    signify-openbsd -n -G \
-        -p "${SIGNIFY_DIR}/keyname.pub" \
-        -s "${SIGNIFY_DIR}/keyname.sec" \
-        -c "derivative-maker"
-    chmod 600 "${SIGNIFY_DIR}/keyname.sec"
-fi
+# Generate throwaway keys.
+echo "INFO: Generating throwaway build signing keys via signing-key-create..."
+"${REPO_ROOT}/help-steps/signing-key-create"
 
 # Buildconfig CI setup
 cat << EOF > "${DM_CONFIG_DIR}/30_ci-override.conf"
@@ -101,15 +62,14 @@ EOF
   exit 0
 fi
 
-# Configure repo-local git with a valid identity.
+# Configure repo-local git using upstream sq-git-wrapper and DEBEMAIL.
 git -C "${REPO_ROOT}" config user.name "${DEBFULLNAME}"
 git -C "${REPO_ROOT}" config user.email "${DEBEMAIL}"
-git -C "${REPO_ROOT}" config gpg.program "$(command -v gpg || true)"
-git -C "${REPO_ROOT}" config user.signingkey "${GPG_FINGERPRINT}"
+git -C "${REPO_ROOT}" config gpg.format "openpgp"
+git -C "${REPO_ROOT}" config gpg.openpgp.program "${REPO_ROOT}/help-steps/sq-git-wrapper"
+git -C "${REPO_ROOT}" config user.signingkey "${DEBEMAIL}"
 git -C "${REPO_ROOT}" config commit.gpgsign true
 git -C "${REPO_ROOT}" config tag.gpgSign true
-git -C "${REPO_ROOT}" remote set-url origin \
-  "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" || true
 
 # Ensure RELEASE_TAG is the sole tag pointing at HEAD so git_sanity_test is happy.
 while IFS= read -r existing_tag; do
@@ -133,11 +93,5 @@ if [[ -x "${REPO_ROOT}/help-steps/signing-key-test" ]]; then
     ./help-steps/signing-key-test
 fi
 
-echo "=== signing-setup: single native verification pass ==="
-# Upstream-style validation gate after sign-and-tag.
-./help-steps/git_sanity_test --mode all --context "main repo"
-
 echo "INFO: signing setup complete."
-echo "INFO: tag present: ${RELEASE_TAG}"
-echo "INFO: signing key fingerprint: ${GPG_FINGERPRINT}"
 

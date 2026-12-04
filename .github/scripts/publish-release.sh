@@ -17,6 +17,8 @@ shopt -s shift_verbose
 : "${GITHUB_SHA:?GITHUB_SHA is required}"
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 : "${CI_PRIVATE_KEY:?CI_PRIVATE_KEY is required}"
+: "${CI_SIGNIFY_PUBLIC_KEY:?CI_SIGNIFY_PUBLIC_KEY is required}"
+: "${CI_SIGNIFY_PRIVATE_KEY:?CI_SIGNIFY_PRIVATE_KEY is required}"
 : "${GH_TOKEN:?GH_TOKEN is required}"
 
 if [[ "${BUILD_MODE}" != "nightly" && "${BUILD_MODE}" != "release" ]]; then
@@ -33,7 +35,23 @@ RENDERER="${SCRIPT_DIR}/render-notes.py"
 GIT_URL="${GIT_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}}"
 RUN_ID="${GITHUB_RUN_ID:-local}"
 NOTES_FILE="${RUNNER_TEMP:-/tmp}/release-notes-${RUN_ID}.md"
-GNUPGHOME="$(mktemp -d)"
+
+SIGNER_NAME="${DEBFULLNAME:-tabletseeker-ci}"
+SIGNER_EMAIL="${DEBEMAIL:-tabletseeker-ci@github.com}"
+
+KEYRING_TMP="$(mktemp -d)"
+GNUPGHOME="${KEYRING_TMP}/gnupg"
+SEQUOIA_HOME="${KEYRING_TMP}/sequoia"
+SIGNIFY_DIR="${KEYRING_TMP}/signify"
+REASSEMBLE_DIR="${KEYRING_TMP}/reassemble"
+
+mkdir -p -- "${GNUPGHOME}" "${SEQUOIA_HOME}" "${SIGNIFY_DIR}" "${REASSEMBLE_DIR}"
+chmod 700 -- "${KEYRING_TMP}" "${GNUPGHOME}" "${SEQUOIA_HOME}" "${SIGNIFY_DIR}" "${REASSEMBLE_DIR}"
+
+export GNUPGHOME SEQUOIA_HOME
+
+SIGNIFY_SEC="${SIGNIFY_DIR}/keyname.sec"
+SIGNIFY_PUB="${SIGNIFY_DIR}/keyname.pub"
 
 # Unique tag used exclusively while the release is an unpublished draft
 STAGING_PREFIX="staging-${RELEASE_TAG}-"
@@ -42,24 +60,18 @@ DRAFT_ID=""
 TAG_CREATED=false
 PUBLISH_SUCCEEDED=false
 
-export GNUPGHOME
-chmod 700 "${GNUPGHOME}"
-
 should_skip_matrix_file() {
   local filename="${1##*/}"
 
+  # Discard all untrusted signatures and public keys from the build container;
+  # real public keys and signatures are generated freshly during publish.
   case "${filename}" in
-    derivative.asc|\
-    kicksecure-developer-patrick.asc|\
-    mullvad-keyring.asc|\
-    oracle_vbox_2016.asc|\
-    tbb-team.asc|\
-    torprojectarchive.asc)
+    *.asc|*.sig|*.pub)
       return 0
       ;;
   esac
 
-  [[ "${filename}" =~ ^[[:xdigit:]]{40}\.asc$ ]]
+  return 1
 }
 
 rollback_publication() {
@@ -82,7 +94,7 @@ cleanup_on_exit() {
     rollback_publication || true
   fi
 
-  rm -rf -- "${GNUPGHOME}" || true
+  rm -rf -- "${KEYRING_TMP}" || true
   return "${status}"
 }
 trap cleanup_on_exit EXIT
@@ -106,11 +118,12 @@ merge_matrix_artifacts() {
     exit 1
   fi
 
+  local source filename destination
   for source in "${INPUT_FILES[@]}"; do
     filename="$(basename -- "${source}")"
 
     if should_skip_matrix_file "${filename}"; then
-      echo "Skipping build-support file: ${filename}"
+      echo "Discarding untrusted build signature/key file: ${filename}"
       continue
     fi
 
@@ -133,6 +146,164 @@ merge_matrix_artifacts() {
   done
 }
 
+import_signing_keys() {
+  echo "=== Import production OpenPGP & Signify keys ==="
+  local key_tmp="${KEYRING_TMP}/ci-private-key.asc"
+  printf '%s\n' "${CI_PRIVATE_KEY}" > "${key_tmp}"
+  chmod 600 -- "${key_tmp}"
+
+  # Import into Sequoia (sq) for artifact signing
+  sq key import "${key_tmp}"
+  sq cert import "${key_tmp}" || true
+
+  # Import into GnuPG for Git tag signing
+  gpg --batch --import "${key_tmp}"
+  rm -f -- "${key_tmp}"
+
+  local gpg_fpr
+  gpg_fpr="$(
+    gpg --batch --with-colons --list-secret-keys |
+      awk -F: '$1 == "fpr" { print $10; exit }'
+  )"
+
+  if [[ -z "${gpg_fpr}" ]]; then
+    echo "ERROR: Failed to resolve production OpenPGP key fingerprint." >&2
+    exit 1
+  fi
+
+  # Link signer identity in Sequoia so --signer-email resolves cleanly
+  sq pki link add --amount 120 --cert "${gpg_fpr}" --email "${SIGNER_EMAIL}" || true
+
+  # Write Signify private and public keys
+  printf '%s\n' "${CI_SIGNIFY_PRIVATE_KEY}" > "${SIGNIFY_SEC}"
+  chmod 600 -- "${SIGNIFY_SEC}"
+  printf '%s\n' "${CI_SIGNIFY_PUBLIC_KEY}" > "${SIGNIFY_PUB}"
+  chmod 644 -- "${SIGNIFY_PUB}"
+
+  # Configure Git to sign tags with the production OpenPGP key
+  git config user.name "${SIGNER_NAME}"
+  git config user.email "${SIGNER_EMAIL}"
+  git config user.signingkey "${gpg_fpr}"
+
+  # Export real public keys into MERGED_DIR for release publication
+  sq cert export --cert "${gpg_fpr}" > "${MERGED_DIR}/whonix-developer-tabletseeker.asc"
+  cp -- "${SIGNIFY_PUB}" "${MERGED_DIR}/whonix-cloud-signify.pub"
+}
+
+sign_single_file() {
+  local target_path="$1"
+  local display_name="$2"
+  local out_dir="$3"
+
+  local asc_file="${out_dir}/${display_name}.asc"
+  local sig_file="${out_dir}/${display_name}.sig"
+
+  rm -f -- "${asc_file}" "${sig_file}"
+
+  # OpenPGP signature with file@name notation matching signing-lib.bsh
+  sq sign \
+    --signature-notation "file@name" "${display_name}" \
+    --signer-email "${SIGNER_EMAIL}" \
+    --signature-file="${asc_file}" \
+    -- "${target_path}"
+
+  sq verify \
+    --signer-email "${SIGNER_EMAIL}" \
+    --signature-file="${asc_file}" \
+    -- "${target_path}" >/dev/null
+
+  # Signify signature for files < 10 MB matching signing-lib.bsh
+  local file_size_bytes file_size_mb
+  file_size_bytes="$(stat -c '%s' "${target_path}")"
+  file_size_mb=$(( file_size_bytes / 1024 / 1024 ))
+
+  if (( file_size_mb < 10 )); then
+    signify-openbsd -S -s "${SIGNIFY_SEC}" -m "${target_path}" -x "${sig_file}"
+    signify-openbsd -V -p "${SIGNIFY_PUB}" -m "${target_path}" -x "${sig_file}" >/dev/null
+  fi
+}
+
+sign_merged_artifacts() {
+  echo "=== Verify checksums and sign release artifacts with production keys ==="
+  local -a sha_files=()
+  mapfile -d '' -t sha_files < <(
+    find "${MERGED_DIR}" -maxdepth 1 -type f -name '*.sha512sums' -print0 | sort -z
+  )
+
+  if ((${#sha_files[@]} == 0)); then
+    echo "ERROR: No .sha512sums files found to verify and sign." >&2
+    exit 1
+  fi
+
+  declare -A signed_targets=()
+  local sha_file sha_basename expected_line expected_hash target_name
+  local target_to_sign temp_reassembled actual_hash
+
+  for sha_file in "${sha_files[@]}"; do
+    sha_basename="$(basename -- "${sha_file}")"
+    expected_line="$(head -n 1 -- "${sha_file}")"
+    expected_hash="${expected_line%% *}"
+    target_name="${expected_line#*  }"
+
+    if [[ -z "${expected_hash}" || -z "${target_name}" || "${target_name}" == "${expected_line}" ]]; then
+      echo "ERROR: Malformed checksum file: ${sha_basename}" >&2
+      exit 1
+    fi
+
+    target_to_sign=""
+    temp_reassembled=""
+
+    if [[ -f "${MERGED_DIR}/${target_name}" ]]; then
+      target_to_sign="${MERGED_DIR}/${target_name}"
+    else
+      # Handle artifacts split into .part_* chunks by gather-artifacts.sh
+      local -a parts=()
+      mapfile -d '' -t parts < <(
+        find "${MERGED_DIR}" -maxdepth 1 -type f -name "${target_name}.part_*" -print0 | sort -z
+      )
+      if ((${#parts[@]} == 0)); then
+        echo "ERROR: Missing artifact (or split parts) referenced by ${sha_basename}: ${target_name}" >&2
+        exit 1
+      fi
+      temp_reassembled="${REASSEMBLE_DIR}/${target_name}"
+      cat -- "${parts[@]}" > "${temp_reassembled}"
+      target_to_sign="${temp_reassembled}"
+    fi
+
+    # Verify artifact integrity against its .sha512sums before signing
+    actual_hash="$(sha512sum -- "${target_to_sign}" | awk '{print $1}')"
+    if [[ "${actual_hash}" != "${expected_hash}" ]]; then
+      echo "ERROR: SHA-512 mismatch for ${target_name} (expected ${expected_hash}, got ${actual_hash})" >&2
+      exit 1
+    fi
+
+    echo "Signing artifact: ${target_name}"
+    sign_single_file "${target_to_sign}" "${target_name}" "${MERGED_DIR}"
+    signed_targets["${target_name}"]=1
+
+    if [[ -n "${temp_reassembled}" ]]; then
+      rm -f -- "${temp_reassembled}"
+    fi
+  done
+
+  # Sign all remaining files (.sha512sums, .torrent, .dm-buildinfo, VBoxGuestAdditions.iso, etc.)
+  local extra_file extra_name
+  for extra_file in "${MERGED_DIR}"/*; do
+    [[ -f "${extra_file}" ]] || continue
+    extra_name="${extra_file##*/}"
+    case "${extra_name}" in
+      *.log|*.asc|*.sig|*.pub|*.part_*)
+        continue
+        ;;
+    esac
+    if [[ -z "${signed_targets["${extra_name}"]:-}" ]]; then
+      echo "Signing file: ${extra_name}"
+      sign_single_file "${extra_file}" "${extra_name}" "${MERGED_DIR}"
+      signed_targets["${extra_name}"]=1
+    fi
+  done
+}
+
 compose_release_notes() {
   if [[ ! -f "${RENDERER}" ]]; then
     echo "ERROR: Release display renderer not found: ${RENDERER}" >&2
@@ -151,6 +322,7 @@ compose_release_notes() {
 
   printf '### 🛠️ Build Manifest\n\n' > "${NOTES_FILE}"
 
+  local note_file
   for note_file in "${NOTE_FILES[@]}"; do
     cat -- "${note_file}" >> "${NOTES_FILE}"
     printf '\n' >> "${NOTES_FILE}"
@@ -175,26 +347,6 @@ collect_staged_assets() {
     echo "ERROR: No merged assets to publish." >&2
     exit 1
   fi
-}
-
-import_signing_key() {
-  echo "=== Import signing key and configure Git ==="
-  printf '%s' "${CI_PRIVATE_KEY}" | gpg --batch --import
-
-  local fingerprint
-  fingerprint="$(
-    gpg --batch --with-colons --list-secret-keys |
-      awk -F: '$1 == "fpr" { print $10; exit }'
-  )"
-
-  if [[ -z "${fingerprint}" ]]; then
-    echo "ERROR: No GPG secret key found in CI_PRIVATE_KEY." >&2
-    exit 1
-  fi
-
-  git config user.name "${DEBFULLNAME:-tabletseeker-ci}"
-  git config user.email "${DEBEMAIL:-tabletseeker-ci@github.com}"
-  git config user.signingkey "${fingerprint}"
 }
 
 cleanup_stale_drafts() {
@@ -261,7 +413,6 @@ delete_existing_nightly_releases() {
   echo "=== Delete previous nightly release(s) for ${RELEASE_TAG} ==="
   local existing_id
 
-  # Direct tag lookup (bypasses pagination/caching)
   existing_id="$(
     gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
       --jq '.id' 2>/dev/null || true
@@ -271,7 +422,6 @@ delete_existing_nightly_releases() {
     gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${existing_id}" >/dev/null
   fi
 
-  # Sweep any remaining published releases matching the tag
   while IFS= read -r existing_id; do
     [[ -z "${existing_id}" || "${existing_id}" == "${DRAFT_ID}" ]] && continue
     echo "Deleting previous nightly release (by list): ${existing_id}"
@@ -301,9 +451,10 @@ main() {
   local title tag_message
 
   merge_matrix_artifacts
+  import_signing_keys
+  sign_merged_artifacts
   compose_release_notes
   collect_staged_assets
-  import_signing_key
 
   if [[ "${BUILD_MODE}" == "nightly" ]]; then
     title="${RELEASE_TITLE:-Nightly Build:} ${BUILD_VERSION}"

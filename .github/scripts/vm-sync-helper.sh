@@ -22,8 +22,6 @@ readonly ARTIFACT_PATTERNS=(
   'derivative-maker-source-*.xz'
   '*.iso'
   '*.ova'
-  '*.asc'
-  '*.sig'
   '*.sha512sums'
   '*.dm-buildinfo'
   '*.torrent'
