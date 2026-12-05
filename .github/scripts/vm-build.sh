@@ -29,7 +29,7 @@ echo "== Launching release pipeline =="
 cd "${VM_WORKDIR}"
 
 ./oci/derivative-maker-oci-run -- bash -c "
-./help-steps/ci-signing-setup && \
+./.github/scripts/container-setup.sh
 ./help-steps/dm-build-official \
   --arch '${BUILD_ARCH}' \
   --type '${BUILD_TYPE}' \

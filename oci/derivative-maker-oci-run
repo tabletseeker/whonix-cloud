@@ -208,6 +208,9 @@ sudo "${ENGINE}" exec "${tty_opts[@]}" \
   --env "DEBFULLNAME=${DEBFULLNAME:-}" \
   --env "DEBEMAIL=${DEBEMAIL:-}" \
   --env "BUILD_MODE=${BUILD_MODE:-}" \
+  --env "ALLOW_REMOTE=${ALLOW_REMOTE:-}" \
+  --env "BUILD_FRESHNESS=${BUILD_FRESHNESS:-}" \
+  --env "SEED_BACKPORT_PACKAGES=${SEED_BACKPORT_PACKAGES:-}" \
   --env "flavor_meta_packages_to_install=${flavor_meta_packages_to_install:-}" \
   --env "install_package_list=${install_package_list:-}" \
   --env "flavors_list=${flavors_list:-}" \
@@ -217,7 +220,6 @@ sudo "${ENGINE}" exec "${tty_opts[@]}" \
   --env "dist_build_multi_target_list=${dist_build_multi_target_list:-}" \
   --env "dist_build_version_type=${dist_build_version_type:-}" \
   --env "dist_build_freshness=${dist_build_freshness:-${BUILD_FRESHNESS}}" \
-  --env "dist_build_redistributable=${dist_build_redistributable:-}" \
   --env "dist_build_package_jobs=${dist_build_package_jobs:-2}" \
   "${CONTAINER_INSTANCE_NAME}" \
   "${COMMAND}" "${COMMAND_ARGS[@]}"

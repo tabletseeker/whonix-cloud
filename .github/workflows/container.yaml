@@ -43,12 +43,12 @@ on:
         description: "Container engine"
         required: true
         type: string
-      dist_build_redistributable:
-        description: "Whether the output is redistributable"
+      seed_backport_packages:
+        description: "Include backports packages"
         required: true
-        type: boolean
+        type: string
       build_remote_repo_enable:
-        description: "Whether the output is redistributable"
+        description: "Enable remote apt repo"
         required: true
         type: boolean
       allow_untagged:
@@ -114,6 +114,7 @@ jobs:
       BUILD_TYPE: ${{ inputs.type }}
       BUILD_FRESHNESS: ${{ inputs.freshness }}
       ENGINE: ${{ inputs.container_engine }}
+      SEED_BACKPORT_PACKAGES: ${{ inputs.seed_backport_packages }}
       DERIVATIVE_APT_REPOSITORY_OPTS: ${{ inputs.derivative_apt_repository_opts }}
       CHOSEN_VERSION: ${{ inputs.version }}
       RELEASE_TAG: ${{ inputs.release_tag }}
@@ -130,7 +131,6 @@ jobs:
       dist_build_multi_target_list: ${{ inputs.dist_build_multi_target_list }}
       dist_build_version_type: ${{ inputs.type }}
       dist_build_freshness: ${{ inputs.freshness }}
-      dist_build_redistributable: ${{ inputs.dist_build_redistributable }}
       build_remote_repo_enable: ${{ inputs.build_remote_repo_enable }}
       flavor_meta_packages_to_install: ${{ inputs.flavor_meta_packages_to_install }}
       install_package_list: ${{ inputs.install_package_list }}
@@ -213,13 +213,16 @@ jobs:
           GIT_URL: "${{ github.server_url }}/${{ github.repository }}"
         run: ./.github/scripts/gather-artifacts.sh
 
-      - name: Upload Failure Logs
-        if: failure() && hashFiles('build.log') != ''
+      - name: Upload Build Logs
+        if: always() && hashFiles('build.log') != ''
         uses: actions/upload-artifact@v7
         with:
           name: build-logs-${{ github.run_id }}-${{ inputs.artifact_id }}
-          path: build.log
-          retention-days: 3
+          path: |
+            build.log
+            release-staging/${{ inputs.artifact_id }}-release-notes.md
+          if-no-files-found: ignore
+          retention-days: 4
 
       - name: Shutdown VM
         if: ${{ !cancelled() }}

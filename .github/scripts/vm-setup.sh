@@ -18,7 +18,7 @@ CI_TAIL="${SCRIPT_DIR}/ci-log-tail.py"
 BUILD_LOG="${WORKSPACE_DIR}/build.log"
 
 case "${BUILD_MODE:-}" in
-  test) TAIL_ARGS=(30 2) ;;
+  test) TAIL_ARGS=(100 12) ;;
   *)    TAIL_ARGS=(15 3) ;;
 esac
 
@@ -110,6 +110,7 @@ ssh -i ./id_ed25519 -p 2222 \
      GIT_BRANCH='${GIT_BRANCH:-}' \
      GITHUB_SHA='${GITHUB_SHA:-}' \
      INTERACTIVE='${INTERACTIVE:-}' \
+     SEED_BACKPORT_PACKAGES='${SEED_BACKPORT_PACKAGES:-}' \
      DERIVATIVE_APT_REPOSITORY_OPTS='${DERIVATIVE_APT_REPOSITORY_OPTS:-}' \
      flavor_meta_packages_to_install='${flavor_meta_packages_to_install:-}' \
      install_package_list='${install_package_list:-}' \
@@ -119,7 +120,6 @@ ssh -i ./id_ed25519 -p 2222 \
      dist_build_multi_target_list='${dist_build_multi_target_list:-}' \
      dist_build_version_type='${dist_build_version_type:-}' \
      dist_build_freshness='${dist_build_freshness:-}' \
-     dist_build_redistributable='${dist_build_redistributable:-}' \
      sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | "${CI_TAIL}" "${BUILD_LOG}" "${TAIL_ARGS[@]}"
 
 echo "== Workspace artifact build block completed. Keeping VM alive for extraction phase =="

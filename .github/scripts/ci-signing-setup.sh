@@ -12,7 +12,7 @@ shopt -s inherit_errexit
 shopt -s shift_verbose
 
 SOURCE_DIR="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" && pwd )"
-REPO_ROOT="$( dirname -- "${SOURCE_DIR}" )"
+REPO_ROOT="$( cd -- "${SOURCE_DIR}/../.." && pwd )"
 OCI_USER="user"
 SIGNIFY_DIR="/home/${OCI_USER}/.signify"
 DM_CONFIG_DIR="/home/${OCI_USER}/buildconfig.d"

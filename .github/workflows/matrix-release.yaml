@@ -69,14 +69,8 @@ on:
         default: false
         type: boolean
 
-      dist_build_redistributable:
-        description: "Production release"
-        required: false
-        default: true
-        type: boolean
-
       build_remote_repo_enable:
-        description: "Enable remote APT repository"
+        description: "Enable remote apt repository"
         required: false
         default: true
         type: boolean
@@ -129,10 +123,10 @@ jobs:
       version_override: ${{ steps.config.outputs.version_override }}
       release_name: ${{ steps.config.outputs.release_name }}
       freshness: ${{ steps.config.outputs.freshness }}
-      dist_build_redistributable: ${{ steps.config.outputs.dist_build_redistributable }}
       build_remote_repo_enable: ${{ steps.config.outputs.build_remote_repo_enable }}
       allow_untagged: ${{ steps.config.outputs.allow_untagged }}
       allow_uncommitted: ${{ steps.config.outputs.allow_uncommitted }}
+      seed_backport_packages: ${{ steps.config.outputs.seed_backport_packages }}
       remote_derivative_packages: ${{ steps.config.outputs.remote_derivative_packages }}
       debfullname: ${{ steps.config.outputs.debfullname }}
       debemail: ${{ steps.config.outputs.debemail }}
@@ -158,7 +152,6 @@ jobs:
           INPUT_VERSION_OVERRIDE: ${{ inputs.version_override }}
           INPUT_RELEASE_NAME: ${{ inputs.release_name }}
           INPUT_FRESHNESS: ${{ inputs.freshness }}
-          INPUT_DIST_BUILD_REDISTRIBUTABLE: ${{ inputs.dist_build_redistributable }}
           INPUT_BUILD_REMOTE_REPO: ${{ inputs.build_remote_repo_enable }}
           INPUT_ALLOW_UNTAGGED: ${{ inputs.allow_untagged }}
           INPUT_ALLOW_UNCOMMITTED: ${{ inputs.allow_uncommitted }}
@@ -230,10 +223,10 @@ jobs:
     with:
       build_mode: ${{ needs.resolve-config.outputs.build_mode }}
       freshness: ${{ needs.resolve-config.outputs.freshness }}
-      dist_build_redistributable: ${{ needs.resolve-config.outputs.dist_build_redistributable == 'true' }}
       build_remote_repo_enable: ${{ needs.resolve-config.outputs.build_remote_repo_enable == 'true' }}
       allow_untagged: ${{ needs.resolve-config.outputs.allow_untagged == 'true' }}
       allow_uncommitted: ${{ needs.resolve-config.outputs.allow_uncommitted == 'true' }}
+      seed_backport_packages: ${{ needs.resolve-config.outputs.seed_backport_packages }}
       remote_derivative_packages: ${{ needs.resolve-config.outputs.remote_derivative_packages == 'true' }}
       version: ${{ needs.resolve-version.outputs.version }}
       release_tag: ${{ needs.resolve-version.outputs.tag }}

@@ -11,7 +11,6 @@ Copyright (C) 2026 - 2027 tabletseeker <tabletseeker-git@protonmail.com>
 Specifically, the following directories and files contain original additions
 and/or modifications authored for this fork:
   - oci/*
-  - help-steps/ci-signing-setup
   - .github/*
   - .github/actions/*
   - .github/scripts/*
