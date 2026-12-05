@@ -24,6 +24,7 @@ readonly ARTIFACT_PATTERNS=(
   '*.ova'
   '*.sha512sums'
   '*.dm-buildinfo'
+  '*.cdx.json'
   '*.torrent'
   '*.log'
 )

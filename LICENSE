@@ -18,7 +18,6 @@ and/or modifications authored for this fork:
   - .github/workflows/*
   - media/*
   - README.md
-  - build-steps.d/5200_prepare-release
 
 In accordance with Section 5 of the GNU Affero General Public License,
 version 3, this modified work as a whole—including all fork additions listed

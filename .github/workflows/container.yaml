@@ -47,6 +47,10 @@ on:
         description: "Whether the output is redistributable"
         required: true
         type: boolean
+      build_remote_repo_enable:
+        description: "Whether the output is redistributable"
+        required: true
+        type: boolean
       allow_untagged:
         description: "Allow untagged sources"
         required: true
@@ -127,6 +131,7 @@ jobs:
       dist_build_version_type: ${{ inputs.type }}
       dist_build_freshness: ${{ inputs.freshness }}
       dist_build_redistributable: ${{ inputs.dist_build_redistributable }}
+      build_remote_repo_enable: ${{ inputs.build_remote_repo_enable }}
       flavor_meta_packages_to_install: ${{ inputs.flavor_meta_packages_to_install }}
       install_package_list: ${{ inputs.install_package_list }}
 

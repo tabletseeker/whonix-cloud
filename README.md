@@ -9,7 +9,7 @@
 
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0%2B-2f3542?style=for-the-badge&logo=unlicense&logoColor=white" alt="License AGPL-3.0+"></a>
   <a href="https://github.com/tabletseeker/whonix-cloud/issues"><img src="https://img.shields.io/github/issues/tabletseeker/whonix-cloud?style=for-the-badge&color=26b861&logo=helpdesk&logoColor=white" alt="GitHub issues"></a>
-  <a href="https://github.com/tabletseeker/whonix-cloud/discussions"><img src="https://img.shields.io/github/discussions/tabletseeker/whonix-cloud?style=for-the-badge&logo=github" alt="GitHub Discussions"></a>
+  <a href="https://github.com/tabletseeker/whonix-cloud/discussions"><img src="https://img.shields.io/github/discussions/tabletseeker/whonix-cloud?style=for-the-badge&logo=livechat&logoColor=white" alt="GitHub Discussions"></a>
   <a href="https://github.com/tabletseeker/whonix-cloud/releases"><img src="https://img.shields.io/github/v/release/tabletseeker/whonix-cloud?include_prereleases&style=for-the-badge&logo=github" alt="Latest release"></a>
   <a href="https://github.com/tabletseeker/whonix-cloud/actions/workflows/matrix-release.yaml"><img src="https://img.shields.io/github/actions/workflow/status/tabletseeker/whonix-cloud/matrix-release.yaml?branch=master&style=for-the-badge&logo=bilibili&logoColor=white&label=pipeline" alt="CI status"></a>
 
@@ -65,7 +65,7 @@ Maintained by Whonix contributors, Whonix-Cloud™ aims to provide maximum trans
 > While public logs and build tracing vastly improve reproducibility, they do not eliminate trust in the GitHub infrastructure or Debian package mirrors.
 > **Always** review the exact source revision and verify signatures with the prescribed keys obtained through trusted channels.
 
-### Purpose & Architecture
+### Purpose
 
 **Whonix-Cloud™** has two core objectives:
 1. **Upstream Contingency:** Provide an independent, verifiable build pipeline in case upstream infrastructure is ever compromised or unavailable.
@@ -79,7 +79,7 @@ To achieve this, build coordination and automation adheres to the following prin
 - **Restoring** `approx` APT, base image and OCI caches.
 - **Staging** complete build logs, manifests, and SHA-512 checksums.
 - **Signing** all (isolated) artifacts with **Sequoia OpenPGP** and **Signify** (upstream convention).
-- **Publishing**  Official Production or rolling Nightly Releases.
+- **Publishing**  Official Production or Rolling Nightly Releases.
 
 | Goal | Start with |
 | :--- | :--- |
@@ -92,24 +92,7 @@ To achieve this, build coordination and automation adheres to the following prin
 | Ask a question | [GitHub Discussions](https://github.com/tabletseeker/whonix-cloud/discussions) |
 | Report a defect | [GitHub Issues](https://github.com/tabletseeker/whonix-cloud/issues) |
 
-### Project boundaries
-
-Whonix-Cloud **does**:
-
-- Publicly create, sign, verify and dispatch builds.
-- Generate and validate descriptor-driven matrices.
-- Resolve source revisions, versions, tags, and publication targets.
-- Isolate builds behind runner, guest VM, and OCI container boundaries.
-- Produce detailed logs, manifests, checksums, and signatures.
-- Preserve a public, inspectable workflow trace of the entire pipeline.
-
-Whonix-Cloud **does not**:
-
-- Remove trust in GitHub, upstream Debian repositories or mirrors.
-- Modify official Whonix or Kicksecure source code.
-- Replace official Whonix or Kicksecure installation guidance.
-
-### Upstream relationship and future goals
+### Upstream Relationship
 
 The design intent is to make publicly accessible **all** aspects of Whonix/Kicksecure production, while fully maintaining official Kicksecure/Whonix source code integrity and immutability.
 
@@ -117,7 +100,7 @@ The design intent is to make publicly accessible **all** aspects of Whonix/Kicks
 > This repository tracks upstream `derivative-maker` source code and exclusively makes changes to Github CI
 > orchestration, while leaving Whonix/Kicksecure packages or any other official infrastructure completely pristine and unmodified.
 
-See [🔽 Changes & Goals](#-modifications) for further details.
+See  [🔽 Changes & Goals](#-modifications) for further details.
 
 ---
 
@@ -175,7 +158,7 @@ Reason:
 * Upgrade deprecated and semi-closed source (docker) `derivative-maker-docker`
   * This docker implementation for derivative-maker was originally designed ([whonix-builder](https://github.com/tabletseeker/whonix_builder)) and later refined/contributed upstream by @tabletseeker.
   * The new `derivative-maker-oci` improves systemd initialization, modernizes/simplifies the codebase using buildah and enables the use of multiple (open) engines, i.e. podman, nerdctl, buildah, colima etc.
-  * See [🔽 Derivative-Maker-OCI](https://github.com/tabletseeker/whonix-cloud/blob/master/oci/README.md) to view the full oci documentation.
+  * See  [🔽 Derivative-Maker-OCI](https://github.com/tabletseeker/whonix-cloud/blob/master/oci/README.md) to view the full oci documentation.
 * Establish signing setup and buildconfig.d optimization
 * Implement Whonix-Cloud™ CI Workflows and Scripts
 
@@ -230,8 +213,6 @@ A release combines:
 > [!NOTE]
 > Each Release Type displays the following layout, i.e. manifest + assets, in a collapsed view.
 
-<img src="media/manifest_nightly_cli.png" height="25%" width="25%" alt="Example nightly manifest table"> <img src="media/manifest_release_cli.png" height="25%" width="25%" alt="Example release manifest table">
-
 <img src="media/manifest_release_lxqt.png" height="25%" width="25%" alt="Example release manifest table"> <img src="media/manifest_nightly_lxqt.png" height="25%" width="25%" alt="Example release manifest table">
 
 <img src="media/asset_display.png" height="80%" width="80%" alt="Example categorized release assets">
@@ -285,8 +266,8 @@ sq verify \
   Kicksecure-CLI-<version>.Intel_AMD64.qcow2.libvirt.xz
 ```
 
-Obtain the signing certificate through a trusted channel. Adapt the filename
-and certificate to the selected Release.
+> [!Tip]
+> All verification assets are automatically included with every release, while also being featured on the quick checksum display.
 
 ### 5. Verify Signify
 
@@ -1546,7 +1527,7 @@ reproducible defects. Never include private keys or tokens.
 
 **Huge** thanks to **Patrick** aka @adrelanos and his awesome team for `derivative-maker` and their pioneering work on security-hardened Debian derivatives, as well as the **Debian Cloud Team** for `debian-cloud-images`!
 
-🎉 ArrayBolt3 HulaHoopWhonix, Mycobee, velnias75, GavinPacini, Algernon-01, JasonJAyalaP, onions-knight, coquizen. Karim13014, HulaHoop0, unman, alisa-rend, JeremyRand 🎉
+🎉 ArrayBolt3 HulaHoopWhonix Mycobee velnias75 GavinPacini Algernon-01 JasonJAyalaP onions-knight coquizen Karim13014 HulaHoop0 unman alisa-rend JeremyRand 🎉
 
 **Please support the original project!**
 

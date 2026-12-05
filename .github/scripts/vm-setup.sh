@@ -108,6 +108,7 @@ ssh -i ./id_ed25519 -p 2222 \
      DERIVATIVE_APT_REPOSITORY_OPTS='${DERIVATIVE_APT_REPOSITORY_OPTS:-}' \
      flavor_meta_packages_to_install='${flavor_meta_packages_to_install:-}' \
      install_package_list='${install_package_list:-}' \
+     build_remote_repo_enable='${build_remote_repo_enable:-}' \
      flavors_list='${flavors_list:-}' \
      dist_build_target_arch='${dist_build_target_arch:-}' \
      dist_build_multi_target_list='${dist_build_multi_target_list:-}' \

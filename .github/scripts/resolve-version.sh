@@ -48,7 +48,7 @@ case "${BUILD_MODE}" in
     fi
     tag="${version}-release"
     ;;
-  nightly|cache)
+  nightly|cache|test)
     if [[ -n "${VERSION_OVERRIDE:-}" ]]; then
       version="${VERSION_OVERRIDE}"
     elif ((highest == 0)); then
