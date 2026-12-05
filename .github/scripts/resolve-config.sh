@@ -43,22 +43,20 @@ case "${build_mode}" in
     release_name="Nightly Build:"
     freshness="current"
     dist_build_redistributable="false"
-    build_remote_repo_enable="false"
     ;;
   cache)
     matrix_assets="current-cache-amd64"
     freshness="current"
     dist_build_redistributable="false"
-    build_remote_repo_enable="false"
     allow_untagged="true"
     allow_uncommitted="true"
     remote_derivative_packages="true"
     ;;
   test)
     matrix_assets="cli-vm-amd64"
+    release_name="Test Build:"
     freshness="current"
     dist_build_redistributable="false"
-    build_remote_repo_enable="false"
     ;;
 esac
 

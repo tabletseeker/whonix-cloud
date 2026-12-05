@@ -213,6 +213,14 @@ jobs:
           GIT_URL: "${{ github.server_url }}/${{ github.repository }}"
         run: ./.github/scripts/gather-artifacts.sh
 
+      - name: Upload Failure Logs
+        if: failure() && hashFiles('build.log') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs-${{ github.run_id }}-${{ inputs.artifact_id }}
+          path: build.log
+          retention-days: 3
+
       - name: Shutdown VM
         if: ${{ !cancelled() }}
         shell: bash

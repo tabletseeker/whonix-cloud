@@ -219,7 +219,6 @@ sudo "${ENGINE}" exec "${tty_opts[@]}" \
   --env "dist_build_freshness=${dist_build_freshness:-${BUILD_FRESHNESS}}" \
   --env "dist_build_redistributable=${dist_build_redistributable:-}" \
   --env "dist_build_package_jobs=${dist_build_package_jobs:-2}" \
-  --env "dist_build_reuse_cowbuilder_base=${dist_build_reuse_cowbuilder_base:-true}" \
   "${CONTAINER_INSTANCE_NAME}" \
   "${COMMAND}" "${COMMAND_ARGS[@]}"
 

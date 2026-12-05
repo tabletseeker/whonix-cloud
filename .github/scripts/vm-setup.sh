@@ -17,6 +17,11 @@ VM_HELPER="${SCRIPT_DIR}/vm-sync-helper.sh"
 CI_TAIL="${SCRIPT_DIR}/ci-log-tail.py"
 BUILD_LOG="${WORKSPACE_DIR}/build.log"
 
+case "${BUILD_MODE:-}" in
+  test) TAIL_ARGS=(30 2) ;;
+  *)    TAIL_ARGS=(15 3) ;;
+esac
+
 # Ephemeral loopback network setup
 echo "== Generating an ephemeral SSH keypair on the host runner =="
 ssh-keygen -t ed25519 -N "" -f ./id_ed25519
@@ -115,7 +120,7 @@ ssh -i ./id_ed25519 -p 2222 \
      dist_build_version_type='${dist_build_version_type:-}' \
      dist_build_freshness='${dist_build_freshness:-}' \
      dist_build_redistributable='${dist_build_redistributable:-}' \
-     sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | "${CI_TAIL}" "${BUILD_LOG}" 15 3
+     sudo -E -u debian bash -s" < "${SCRIPT_DIR}/vm-build.sh" 2>&1 | "${CI_TAIL}" "${BUILD_LOG}" "${TAIL_ARGS[@]}"
 
 echo "== Workspace artifact build block completed. Keeping VM alive for extraction phase =="
 
