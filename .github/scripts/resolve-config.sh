@@ -36,6 +36,7 @@ build_remote_repo_enable="true"
 allow_untagged="false"
 allow_uncommitted="false"
 remote_derivative_packages="false"
+seed_backport_packages="debsbom"
 
 case "${build_mode}" in
   nightly)
@@ -90,6 +91,7 @@ build_remote_repo_enable=${build_remote_repo_enable}
 allow_untagged=${allow_untagged}
 allow_uncommitted=${allow_uncommitted}
 remote_derivative_packages=${remote_derivative_packages}
+seed_backport_packages=${seed_backport_packages}
 debfullname=${debfullname}
 debemail=${debemail}
 cleanup=${cleanup}

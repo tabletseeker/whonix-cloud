@@ -76,7 +76,7 @@ on:
         type: boolean
 
       build_remote_repo_enable:
-        description: "Enable remote APT repository"
+        description: "Enable remote apt repository"
         required: false
         default: true
         type: boolean
@@ -133,6 +133,7 @@ jobs:
       build_remote_repo_enable: ${{ steps.config.outputs.build_remote_repo_enable }}
       allow_untagged: ${{ steps.config.outputs.allow_untagged }}
       allow_uncommitted: ${{ steps.config.outputs.allow_uncommitted }}
+      seed_backport_packages: ${{ steps.config.outputs.seed_backport_packages }}
       remote_derivative_packages: ${{ steps.config.outputs.remote_derivative_packages }}
       debfullname: ${{ steps.config.outputs.debfullname }}
       debemail: ${{ steps.config.outputs.debemail }}
@@ -234,6 +235,7 @@ jobs:
       build_remote_repo_enable: ${{ needs.resolve-config.outputs.build_remote_repo_enable == 'true' }}
       allow_untagged: ${{ needs.resolve-config.outputs.allow_untagged == 'true' }}
       allow_uncommitted: ${{ needs.resolve-config.outputs.allow_uncommitted == 'true' }}
+      seed_backport_packages: ${{ needs.resolve-config.outputs.seed_backport_packages }}
       remote_derivative_packages: ${{ needs.resolve-config.outputs.remote_derivative_packages == 'true' }}
       version: ${{ needs.resolve-version.outputs.version }}
       release_tag: ${{ needs.resolve-version.outputs.tag }}

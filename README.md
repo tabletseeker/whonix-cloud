@@ -43,14 +43,14 @@ Maintained by Whonix contributors, Whonix-Cloud™ aims to provide maximum trans
 | :--- | :--- | :--- |
 | [**1. Start Here**](#-start-here) | Purpose, scope, downloads, and first steps | `README.md`, `.github/` |
 | [**2. Highlights & Core Design**](#-highlights) | Transparency, isolation, provenance, and caching | `matrix.yaml`, `container.yaml`, `oci/*` |
-| [**3. Changes & Goals**](#-modifications) | Unmodified core, Isolated CI, Repository Vision | `oci/*`, `.github/*`, `help-steps/ci-signing-setup` |
+| [**3. Changes & Goals**](#-modifications) | Unmodified core, Isolated CI, Repository Vision | `oci/*`, `.github/*` |
 | [**4. Images & Releases**](#-images--releases) | Production releases, nightlies, assets, and verification | `gather-artifacts.sh`, `render-notes.py` |
 | [**5. CI Architecture**](#%EF%B8%8F-ci-architecture) | Control plane, runner, guest, and OCI container | `resolve-config.sh`, `vm-setup.sh`, `derivative-maker-oci-run` |
 | [**6. Debian Guest Base Image**](#debian-guest-image-pipeline) | Base Image that hosts build container | `build-debian-base.sh`, `verify-debian-base.sh` |
 | [**7. Build Modes & Schedules**](#%EF%B8%8F-build-modes--schedules) | Release, nightly, cache, and concurrency behavior | `resolve-config.sh`, `generate-matrix.sh`, `publish-release.sh` |
 | [**8. Matrix Asset System**](#-matrix-asset-system) | JSON descriptors, presets, bundles, and validation | `.github/scripts/matrix-assets/`, `generate-matrix.sh` |
 | [**9. Caching**](#-multi-layer-caching) | Debian base, OCI image, and approximate package caches | `prepare-debian-base`, `update-approx-cache`, `vm-sync-helper.sh` |
-| [**10. Security & Signing**](#%EF%B8%8F-security--signing) | Secrets, provenance, signatures, and trust boundaries | `ci-signing-setup`, `git_sanity_test`, `publish-release.sh` |
+| [**10. Security & Signing**](#%EF%B8%8F-security--signing) | Secrets, provenance, signatures, and trust boundaries | `ci-signing-setup.sh`, `git_sanity_test`, `publish-release.sh` |
 | [**11. Local Building & Operations**](#%EF%B8%8F-local-building--operations) | Local OCI builds and maintenance runbook | `derivative-maker-oci-run`, `build-debian-vm-base.sh` |
 | [**12. Troubleshooting & Contributing**](#-troubleshooting--contributing) | Diagnostics, failures, review checklist, and changes | `CONTRIBUTING.md`, workflow logs |
 | [**13. Credits & Community**](#-credits--community) | Upstream projects, maintainers, support, and discussions | `derivative-maker`, Kicksecure, Whonix |
@@ -146,7 +146,6 @@ Priority: Low
 Added files:
 ```
   - oci/*
-  - help-steps/ci-signing-setup
   - .github/*
   - .github/actions/*
   - .github/scripts/*
@@ -329,7 +328,7 @@ operations, and OCI execution across four layers:
                                        ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Layer 4: Derivative-Maker OCI Container (oci/derivative-maker-oci-run)       │
-│  ├── ci-signing-setup      (Imports GPG/sq keys, signify key, sq-git check)  │
+│  ├── ci-signing-setup.sh      (Imports GPG/sq keys, signify key, sq-git check)  │
 │  └── dm-build-official     (cowbuilder, grml-debootstrap, approx :9977)      │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -610,6 +609,8 @@ Verified QCOW2 ref=a1b2c3d4e5f678901234567890abcdef12345678 size=50G sha512=9f86
 │   ├── setup-host.sh
 │   ├── vm-setup.sh
 │   ├── vm-provision.sh
+│   ├── ci-signing-setup.sh
+│   ├── seed-backport-packages.sh
 │   ├── vm-build.sh
 │   ├── vm-sync-helper.sh
 │   ├── gather-artifacts.sh
@@ -619,11 +620,8 @@ Verified QCOW2 ref=a1b2c3d4e5f678901234567890abcdef12345678 size=50G sha512=9f86
     ├── matrix-release.yaml
     └── container.yaml
 
-help-steps/
-└── ci-signing-setup/
-
 oci/
-├── derivative-maker-oci-bootstrap
+├── derivative-maker-oci-bootstrap   # (+ reprepro)
 ├── derivative-maker-oci-image
 ├── derivative-maker-oci-run
 └── README.md
@@ -711,7 +709,7 @@ Cache runs warm package and container state:
 sequenceDiagram
     participant T as Trigger
     participant W as Matrix workflow
-    participant S as ci-signing-setup
+    participant S as ci-signing-setup.sh
     participant D as derivative-maker
     participant C as Actions cache
 
@@ -1016,7 +1014,7 @@ A pinned source reduces mutability but does not establish source trust.
 
 ### Signing setup
 
-`help-steps/ci-signing-setup` prepares isolated container build signing and upstream policy verification without exposing production credentials to the build VM:
+`.github/scripts/ci-signing-setup.sh` prepares isolated container build signing and upstream policy verification without exposing production credentials to the build VM:
 
 - Requires `RELEASE_TAG` and refuses an uncommitted worktree unless explicitly allowed.
 - Generates ephemeral throwaway OpenPGP keys via `help-steps/signing-key-create` and writes `/home/user/buildconfig.d/openpgp-policy.toml` (preserving maintainer keys for commit verification).

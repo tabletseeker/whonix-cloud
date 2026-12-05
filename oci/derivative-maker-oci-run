@@ -208,6 +208,9 @@ sudo "${ENGINE}" exec "${tty_opts[@]}" \
   --env "DEBFULLNAME=${DEBFULLNAME:-}" \
   --env "DEBEMAIL=${DEBEMAIL:-}" \
   --env "BUILD_MODE=${BUILD_MODE:-}" \
+  --env "ALLOW_REMOTE=${ALLOW_REMOTE:-}" \
+  --env "BUILD_FRESHNESS=${BUILD_FRESHNESS:-}" \
+  --env "SEED_BACKPORT_PACKAGES=${SEED_BACKPORT_PACKAGES:-}" \
   --env "flavor_meta_packages_to_install=${flavor_meta_packages_to_install:-}" \
   --env "install_package_list=${install_package_list:-}" \
   --env "flavors_list=${flavors_list:-}" \
