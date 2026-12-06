@@ -17,9 +17,15 @@ readonly SNAPSHOT_DEBIAN_URI="https://snapshot.debian.org/archive/debian"
 
 WORK_DIR=""
 
-cleanup() { [[ -n "${WORK_DIR}" ]] && rm -rf -- "${WORK_DIR}"; }
+cleanup() {
+  local rc=$?
+  [[ -n "${WORK_DIR}" ]] && rm -rf -- "${WORK_DIR}"
+  return "${rc}"
+}
 
-log() { printf '=== %s ===\n' "$*" >&2; }
+log() {
+  printf '=== %s ===\n' "$*" >&2
+}
 
 main() {
   local packages_raw="${SEED_BACKPORT_PACKAGES:-}"
@@ -48,9 +54,12 @@ main() {
   if [[ "${BUILD_FRESHNESS:-current}" == "frozen" ]] && [[ -f build_sources/frozen-snapshot-timestamp ]]; then
     local snap_ts
     snap_ts="$(tr -d '[:space:]' < build_sources/frozen-snapshot-timestamp)"
+    if [[ "${snap_ts}" =~ ^[0-9]+$ ]]; then
+      snap_ts="$(date --utc --date="@${snap_ts}" '+%Y%m%dT%H%M%SZ')"
+    fi
     if [[ -n "${snap_ts}" ]]; then
       repo_uri="${SNAPSHOT_DEBIAN_URI}/${snap_ts}"
-      apt_opts+=( -o "Acquire::Check-Valid-Until=false" )
+      apt_opts+=( -o "Acquire::Check-Valid-Until=false" -o "Acquire::Retries=5" )
     fi
   fi
 
