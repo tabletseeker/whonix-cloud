@@ -231,7 +231,10 @@ jobs:
 
       - name: Save Derivative Maker OCI Image
         id: save-oci
-        if: steps.restore-oci.outputs.cache-hit != 'true' && hashFiles('oci-image.tar.zst') != ''
+        if: >-
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
+          steps.restore-oci.outputs.cache-hit != 'true' &&
+          hashFiles('oci-image.tar.zst') != ''
         uses: actions/cache/save@v5
         with:
           path: oci-image.tar.zst
@@ -247,7 +250,10 @@ jobs:
         run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
 
       - name: Update Approx Package Repository Cache
-        if: success() && inputs.update_approx_cache
+        if: >-
+          success() &&
+          inputs.update_approx_cache &&
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing')
         uses: ./.github/actions/update-approx-cache
         with:
           before_size: ${{ steps.approx-before.outputs.size_approx }}

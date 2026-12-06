@@ -67,7 +67,9 @@ runs:
 
     - name: Save Debian Trixie Base Image
       id: save-base-image
-      if: steps.restore-base-image.outputs.cache-hit != 'true'
+      if: >-
+        (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
+        steps.restore-base-image.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
       with:
         path: |

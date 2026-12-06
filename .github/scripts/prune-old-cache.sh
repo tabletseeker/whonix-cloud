@@ -18,12 +18,14 @@ fi
 
 : "${GH_TOKEN:?GH_TOKEN is required}"
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
+: "${GITHUB_REF:?GITHUB_REF is required}"
 
 prune_regex="$1"
 export prune_regex
 
 gh cache list \
   --repo "${GITHUB_REPOSITORY}" \
+  --ref "${GITHUB_REF}" \
   --sort created_at \
   --order desc \
   --limit 500 \
