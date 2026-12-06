@@ -47,10 +47,6 @@ on:
         description: "Include backports packages"
         required: true
         type: string
-      build_remote_repo_enable:
-        description: "Enable remote apt repo"
-        required: true
-        type: boolean
       allow_untagged:
         description: "Allow untagged sources"
         required: true
@@ -131,7 +127,6 @@ jobs:
       dist_build_multi_target_list: ${{ inputs.dist_build_multi_target_list }}
       dist_build_version_type: ${{ inputs.type }}
       dist_build_freshness: ${{ inputs.freshness }}
-      build_remote_repo_enable: ${{ inputs.build_remote_repo_enable }}
       flavor_meta_packages_to_install: ${{ inputs.flavor_meta_packages_to_install }}
       install_package_list: ${{ inputs.install_package_list }}
 
