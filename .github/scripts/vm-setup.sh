@@ -18,7 +18,7 @@ CI_TAIL="${SCRIPT_DIR}/ci-log-tail.py"
 BUILD_LOG="${WORKSPACE_DIR}/build.log"
 
 case "${BUILD_MODE:-}" in
-  test) TAIL_ARGS=(40 10) ;;
+  test) TAIL_ARGS=(25 5) ;;
   *)    TAIL_ARGS=(15 3) ;;
 esac
 
