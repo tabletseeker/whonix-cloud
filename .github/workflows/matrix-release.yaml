@@ -69,12 +69,6 @@ on:
         default: false
         type: boolean
 
-      build_remote_repo_enable:
-        description: "Enable remote apt repository"
-        required: false
-        default: true
-        type: boolean
-
       cleanup:
         description: "Wipe host pre-run"
         required: false
@@ -123,7 +117,6 @@ jobs:
       version_override: ${{ steps.config.outputs.version_override }}
       release_name: ${{ steps.config.outputs.release_name }}
       freshness: ${{ steps.config.outputs.freshness }}
-      build_remote_repo_enable: ${{ steps.config.outputs.build_remote_repo_enable }}
       allow_untagged: ${{ steps.config.outputs.allow_untagged }}
       allow_uncommitted: ${{ steps.config.outputs.allow_uncommitted }}
       seed_backport_packages: ${{ steps.config.outputs.seed_backport_packages }}
@@ -152,7 +145,6 @@ jobs:
           INPUT_VERSION_OVERRIDE: ${{ inputs.version_override }}
           INPUT_RELEASE_NAME: ${{ inputs.release_name }}
           INPUT_FRESHNESS: ${{ inputs.freshness }}
-          INPUT_BUILD_REMOTE_REPO: ${{ inputs.build_remote_repo_enable }}
           INPUT_ALLOW_UNTAGGED: ${{ inputs.allow_untagged }}
           INPUT_ALLOW_UNCOMMITTED: ${{ inputs.allow_uncommitted }}
           INPUT_REMOTE_DERIVATIVE_PACKAGES: ${{ inputs.remote_derivative_packages }}
@@ -223,7 +215,6 @@ jobs:
     with:
       build_mode: ${{ needs.resolve-config.outputs.build_mode }}
       freshness: ${{ needs.resolve-config.outputs.freshness }}
-      build_remote_repo_enable: ${{ needs.resolve-config.outputs.build_remote_repo_enable == 'true' }}
       allow_untagged: ${{ needs.resolve-config.outputs.allow_untagged == 'true' }}
       allow_uncommitted: ${{ needs.resolve-config.outputs.allow_uncommitted == 'true' }}
       seed_backport_packages: ${{ needs.resolve-config.outputs.seed_backport_packages }}

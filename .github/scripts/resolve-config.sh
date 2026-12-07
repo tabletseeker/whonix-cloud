@@ -31,7 +31,6 @@ esac
 matrix_assets="all"
 release_name="Production Release:"
 freshness="frozen"
-build_remote_repo_enable="true"
 allow_untagged="false"
 allow_uncommitted="false"
 remote_derivative_packages="false"
@@ -62,7 +61,6 @@ if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
   matrix_assets="${INPUT_MATRIX_ASSETS:-${matrix_assets}}"
   release_name="${INPUT_RELEASE_NAME:-${release_name}}"
   freshness="${INPUT_FRESHNESS:-${freshness}}"
-  build_remote_repo_enable="${INPUT_BUILD_REMOTE_REPO:-${build_remote_repo_enable}}"
   allow_untagged="${INPUT_ALLOW_UNTAGGED:-${allow_untagged}}"
   allow_uncommitted="${INPUT_ALLOW_UNCOMMITTED:-${allow_uncommitted}}"
   remote_derivative_packages="${INPUT_REMOTE_DERIVATIVE_PACKAGES:-${remote_derivative_packages}}"
@@ -81,7 +79,6 @@ version_prefix=${version_prefix}
 version_override=${version_override}
 release_name=${release_name}
 freshness=${freshness}
-build_remote_repo_enable=${build_remote_repo_enable}
 allow_untagged=${allow_untagged}
 allow_uncommitted=${allow_uncommitted}
 remote_derivative_packages=${remote_derivative_packages}
