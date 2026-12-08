@@ -33,7 +33,7 @@ main() {
   local repo_name="${SEED_REPO_NAME:-kicksecure}"
   local codename="${SEED_REPO_CODENAME:-local}"
 
-  [[ "${ALLOW_REMOTE:-false}" == "false" ]] || return 0
+  [[ "${ALLOW_REMOTE:-false}" == "false" || "${BUILD_MODE:-}" == "cache" ]] || return 0
   [[ -n "${packages_raw// /}" ]] || return 0
 
   local -a packages=()
