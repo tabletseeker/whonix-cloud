@@ -89,7 +89,7 @@ on:
 
   schedule:
     - cron: "0 6 * * *"
-    - cron: "5 0 * * 1"
+    - cron: "30 2 * * 1"
 
 permissions:
   contents: read
@@ -100,7 +100,7 @@ concurrency:
     whonix-cloud-${{
       inputs.version_prefix || vars.DEFAULT_VERSION_PREFIX
     }}-${{
-      (github.event_name == 'schedule' && github.event.schedule == '5 0 * * 1') && 'cache-current' ||
+      (github.event_name == 'schedule' && github.event.schedule == '30 2 * * 1') && 'cache-current' ||
       (github.event_name == 'schedule' && github.event.schedule == '0 6 * * *') && 'nightly' ||
       (inputs.build_mode || 'release')
     }}
@@ -232,11 +232,7 @@ jobs:
       debfullname: ${{ needs.resolve-config.outputs.debfullname }}
       debemail: ${{ needs.resolve-config.outputs.debemail }}
       cleanup: ${{ needs.resolve-config.outputs.cleanup == 'true' }}
-      update_approx_cache: >-
-        ${{
-          needs.select-matrix-assets.outputs.job_count == '1' ||
-          (needs.resolve-config.outputs.build_mode == 'cache' && contains(matrix.id, 'cache-'))
-        }}
+      update_approx_cache: ${{ (needs.resolve-config.outputs.build_mode == 'cache' && contains(matrix.id, 'cache-')) }}
 
   publish:
     name: Publish Release

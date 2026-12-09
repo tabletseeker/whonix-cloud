@@ -28,6 +28,7 @@ CACHER_VOLUME="${HOME}/approx_cache_mnt"
 KEY_VOLUME="${HOME}/.key_mnt"
 GNUPG_VOLUME="${HOME}/.gnupg_mnt"
 INTERACTIVE="${INTERACTIVE:-true}"
+BUILD_ONLY="${BUILD_ONLY:-false}"
 
 declare -a tty_opts=()
 declare -a oci_run_opts=()
@@ -44,13 +45,14 @@ fi
 
 print_usage() {
 cat << EOF
-Usage: $0 [ options ] -- COMMAND [ ARGS ]
+Usage: $0 [ options ] [ -- COMMAND [ ARGS ] ]
 
 Options:
   --binary-volume DIR : binary artifact directory destination path
   --cacher-volume DIR : proxy package cache mount point
   --key-volume DIR    : Sequoia-PGP storage mount path
   --gnupg-volume DIR  : GnuPG keyrings directory location
+  --build-only        : build/verify the OCI image and exit without running a container
   -h|--help           : displaying command blueprint options
 EOF
 }
@@ -70,6 +72,10 @@ parse_args() {
                 declare -g "${opt^^}"="${2}"
                 shift 2
                 ;;
+            --build-only)
+                BUILD_ONLY="true"
+                shift
+                ;;
             -h | --help)
                 print_usage
                 exit 0
@@ -84,6 +90,10 @@ parse_args() {
                 ;;
         esac
     done
+
+    if [[ "${BUILD_ONLY}" == "true" ]]; then
+        return 0
+    fi
 
     if [[ -z "${1:-}" ]]; then
         echo "Error: Missing command sequence after '--'" >&2
@@ -170,13 +180,17 @@ container_cleanup() {
 }
 
 parse_args "${@}"
+container_image
+
+if [[ "${BUILD_ONLY}" == "true" ]]; then
+  exit 0
+fi
 
 for volume_path in "${SOURCE_VOLUME}" "${BINARY_VOLUME}" "${CACHER_VOLUME}" "${KEY_VOLUME}" "${GNUPG_VOLUME}"; do
   validate_mount_path "${volume_path}"
 done
 
 prep_mounts
-container_image
 
 sudo modprobe -a loop dm_mod
 sudo modprobe nbd max_part=16 2>/dev/null || true

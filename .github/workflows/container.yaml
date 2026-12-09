@@ -153,6 +153,7 @@ jobs:
         uses: ./.github/actions/prepare-debian-base
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          build_mode: ${{ inputs.build_mode }}
 
       - name: Restore Derivative Maker OCI Image
         id: restore-oci
@@ -188,13 +189,14 @@ jobs:
           INTERACTIVE: "false"
         run: ./.github/scripts/vm-setup.sh
 
-      - name: Extract VM Caches
+      - name: Extract Approx Cache From VM
+        if: >-
+          inputs.update_approx_cache &&
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing')
         shell: bash
         env:
           UPDATE_APPROX_CACHE: ${{ inputs.update_approx_cache }}
-        run: |
-          ./.github/scripts/vm-sync-helper.sh save-cache "${GITHUB_WORKSPACE}/approx-cache.tar.zst"
-          ./.github/scripts/vm-sync-helper.sh save-oci-image "${GITHUB_WORKSPACE}/oci-image.tar.zst"
+        run: ./.github/scripts/vm-sync-helper.sh save-cache "${GITHUB_WORKSPACE}/approx-cache.tar.zst"
 
       - name: Gather & Stage Artifacts
         if: inputs.build_mode != 'cache'
@@ -218,26 +220,6 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: ./.github/scripts/vm-sync-helper.sh shutdown-vm "${GITHUB_WORKSPACE}/qemu.pid"
-
-      - name: Save Derivative Maker OCI Image
-        id: save-oci
-        if: >-
-          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
-          steps.restore-oci.outputs.cache-hit != 'true' &&
-          hashFiles('oci-image.tar.zst') != ''
-        uses: actions/cache/save@v5
-        with:
-          path: oci-image.tar.zst
-          key: ${{ steps.restore-oci.outputs.cache-primary-key }}
-
-      - name: Prune Superseded OCI Caches
-        if: steps.restore-oci.outputs.cache-hit != 'true' && steps.save-oci.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PRUNE_REGEX: ${{ steps.cache-meta.outputs.oci_prune_regex }}
-        run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
 
       - name: Update Approx Package Repository Cache
         if: >-

@@ -1,0 +1,124 @@
+## Copyright (C) 2026-2027 tabletseeker <tabletseeker-git@protonmail.com>
+## See the LICENSE for conditions of reproduction or redistribution.
+## All rights reserved by the repository maintainer
+
+name: Derivative Maker OCI Image Cache
+
+on:
+  workflow_dispatch:
+    inputs:
+      freshness:
+        description: "APT sources freshness tier to warm"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - "all"
+          - "frozen"
+          - "current"
+  schedule:
+    - cron: "30 0 * * 1"
+  push:
+    branches:
+      - master
+      - testing
+    paths:
+      - "oci/**"
+      - "build_sources/frozen-snapshot-timestamp"
+      - "build_sources/debian_stable_frozen_direct_clearnet.sources.in"
+      - ".github/scripts/resolve-cache-meta.sh"
+      - ".github/workflows/oci-image-cache.yaml"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: derivative-maker-oci-cache-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  warm-oci-image:
+    name: Build & Cache OCI (${{ matrix.freshness }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        freshness: >-
+          ${{
+            inputs.freshness == 'frozen' && fromJSON('["frozen"]') ||
+            inputs.freshness == 'current' && fromJSON('["current"]') ||
+            fromJSON('["frozen", "current"]')
+          }}
+    env:
+      BUILD_FRESHNESS: ${{ matrix.freshness }}
+      INTERACTIVE: "false"
+      ENGINE: podman
+    steps:
+      - name: Checkout Build Source
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: false
+
+      - name: Prepare Cache Metadata
+        id: cache-meta
+        shell: bash
+        env:
+          FRESHNESS: ${{ matrix.freshness }}
+          SNAP_HASH: ${{ hashFiles('build_sources/frozen-snapshot-timestamp') }}
+          ARCH: amd64
+          RUN_ID: ${{ github.run_id }}
+          ARTIFACT_ID: ${{ matrix.freshness }}-oci-cache-amd64
+        run: ./.github/scripts/resolve-cache-meta.sh
+
+      - name: Restore Derivative Maker OCI Image
+        id: restore-oci
+        uses: actions/cache/restore@v5
+        with:
+          path: oci-image.tar.zst
+          key: >-
+            ${{ format(
+              'oci-trixie-{0}-{1}-{2}',
+              steps.cache-meta.outputs.tier,
+              'amd64',
+              hashFiles('oci/*', 'build_sources/debian_stable_frozen_direct_clearnet.sources.in')
+            ) }}
+
+      - name: Install Host OCI Dependencies
+        if: steps.restore-oci.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends buildah podman zstd uidmap slirp4netns fuse-overlayfs
+          grep -q "^$(id -un):" /etc/subuid || sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$(id -un)"
+
+      - name: Build & Export Derivative Maker OCI Image
+        if: steps.restore-oci.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          ./oci/derivative-maker-oci-run --build-only
+          buildah push --quiet "localhost/derivative-maker-oci:$(uname -m)" docker-archive:/dev/stdout | zstd -T0 -3 -f -o oci-image.tar.zst
+          zstd --test --quiet -- oci-image.tar.zst
+          ls -lh -- oci-image.tar.zst
+
+      - name: Save Derivative Maker OCI Image
+        id: save-oci
+        if: >-
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
+          steps.restore-oci.outputs.cache-hit != 'true' &&
+          hashFiles('oci-image.tar.zst') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: oci-image.tar.zst
+          key: ${{ steps.restore-oci.outputs.cache-primary-key }}
+
+      - name: Prune Superseded OCI Caches
+        if: steps.restore-oci.outputs.cache-hit != 'true' && steps.save-oci.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRUNE_REGEX: ${{ steps.cache-meta.outputs.oci_prune_regex }}
+        run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
+

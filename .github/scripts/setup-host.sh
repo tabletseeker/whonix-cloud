@@ -12,7 +12,7 @@ shopt -s inherit_errexit
 shopt -s shift_verbose
 
 prune_host() {
-if [ "${CLEANUP}" == "true" ]; then
+if [ "${CLEANUP:-}" == "true" ]; then
   sudo swapoff -a || true
   sudo rm -f /mnt/swapfile
   sudo rm -rf \

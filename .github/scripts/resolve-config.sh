@@ -17,7 +17,7 @@ shopt -s shift_verbose
 # 1. Resolve build_mode from schedule or manual input
 case "${EVENT_NAME}:${EVENT_SCHEDULE:-}" in
   "schedule:0 6 * * *") build_mode="nightly" ;;
-  "schedule:5 0 * * 1") build_mode="cache" ;;
+  "schedule:30 2 * * 1") build_mode="cache" ;;
   "schedule:"*)
     echo "Unsupported schedule: ${EVENT_SCHEDULE:-<empty>}" >&2
     exit 1

@@ -14,6 +14,9 @@ inputs:
     description: Target virtual disk size
     required: false
     default: 75G
+  build_mode:
+    description: Workflow build mode (cache, nightly, release, test)
+    required: true
   github_token:
     description: GitHub token with actions:write permission for cache pruning
     required: true
@@ -68,6 +71,7 @@ runs:
     - name: Save Debian Trixie Base Image
       id: save-base-image
       if: >-
+        inputs.build_mode == 'cache' &&
         (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
         steps.restore-base-image.outputs.cache-hit != 'true'
       uses: actions/cache/save@v5
