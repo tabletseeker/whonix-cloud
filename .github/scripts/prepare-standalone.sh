@@ -42,6 +42,14 @@ is_standalone_whonix_flavor() {
   (( ${#flavors[@]} == 1 )) && [[ "${flavors[0]}" == whonix-gateway-* || "${flavors[0]}" == whonix-workstation-* ]]
 }
 
+has_qcow2_target() {
+  local target
+  for target in ${dist_build_multi_target_list:-qcow2}; do
+    [[ "${target}" == "qcow2" ]] && return 0
+  done
+  return 1
+}
+
 copy_legal_files() {
   local src_dir="${source_code_folder_dist}/packages/whonix/whonix-base-files/usr/share/whonix"
   cp -- "${src_dir}/WHONIX_BINARY_LICENSE_AGREEMENT" "${dist_binary_build_folder}/WHONIX_BINARY_LICENSE_AGREEMENT"
@@ -64,6 +72,9 @@ compress_libvirt_archive() {
   test -f "${dist_binary_build_folder}/${SHORT_VMNAME}.xml"
   safe-rm --force -- "${archive_basename}"
 
+  local total_size
+  total_size="$(du --apparent-size --bytes --total "${archive_members[@]}" | awk 'END {print $1}')"
+
   tar \
     --create \
     --owner=0 --group=0 --numeric-owner \
@@ -75,6 +86,7 @@ compress_libvirt_archive() {
     --directory="${dist_binary_build_folder}" \
     --file - \
     "${archive_members[@]}" \
+    | pv --force --interval 5 --size="${total_size}" \
     | xz \
     > "${archive_basename}"
 
@@ -121,6 +133,7 @@ generate_release_metadata() {
 main() {
   [[ "${BUILD_MODE:-}" == "cache" ]] && exit 0
   is_standalone_whonix_flavor || exit 0
+  has_qcow2_target || exit 0
 
   cd -- "${HELP_STEPS_DIR}"
 
