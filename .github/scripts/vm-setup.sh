@@ -110,7 +110,6 @@ ssh -i ./id_ed25519 -p 2222 \
      GIT_BRANCH='${GIT_BRANCH:-}' \
      GITHUB_SHA='${GITHUB_SHA:-}' \
      INTERACTIVE='${INTERACTIVE:-}' \
-     SEED_BACKPORT_PACKAGES='${SEED_BACKPORT_PACKAGES:-}' \
      DERIVATIVE_APT_REPOSITORY_OPTS='${DERIVATIVE_APT_REPOSITORY_OPTS:-}' \
      flavor_meta_packages_to_install='${flavor_meta_packages_to_install:-}' \
      install_package_list='${install_package_list:-}' \

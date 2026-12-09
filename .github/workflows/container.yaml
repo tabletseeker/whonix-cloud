@@ -43,10 +43,6 @@ on:
         description: "Container engine"
         required: true
         type: string
-      seed_backport_packages:
-        description: "Include backports packages"
-        required: true
-        type: string
       allow_untagged:
         description: "Allow untagged sources"
         required: true
@@ -110,7 +106,6 @@ jobs:
       BUILD_TYPE: ${{ inputs.type }}
       BUILD_FRESHNESS: ${{ inputs.freshness }}
       ENGINE: ${{ inputs.container_engine }}
-      SEED_BACKPORT_PACKAGES: ${{ inputs.seed_backport_packages }}
       DERIVATIVE_APT_REPOSITORY_OPTS: ${{ inputs.derivative_apt_repository_opts }}
       CHOSEN_VERSION: ${{ inputs.version }}
       RELEASE_TAG: ${{ inputs.release_tag }}
