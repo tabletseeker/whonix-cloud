@@ -21,7 +21,7 @@ on:
       matrix_assets:
         description: "Matrix asset selection"
         required: false
-        default: "cli-vm-amd64 kicksecure-lxqt-amd64-vm whonix-lxqt-amd64-vm"
+        default: "kicksecure-cli-amd64-vm kicksecure-lxqt-amd64-vm whonix-gateway-cli-amd64-vm whonix-gateway-lxqt-amd64-vm whonix-workstation-cli-amd64-vm whonix-workstation-lxqt-amd64-vm"
         type: string
 
       version_prefix:

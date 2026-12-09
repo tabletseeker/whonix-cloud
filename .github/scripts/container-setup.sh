@@ -10,5 +10,5 @@ set -o pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-"${SCRIPT_DIR}/ci-signing-setup.sh"
-"${SCRIPT_DIR}/ci-buildconfig-setup.sh"
+"${SCRIPT_DIR}/signing-setup.sh"
+"${SCRIPT_DIR}/buildconfig-setup.sh"

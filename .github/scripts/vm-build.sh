@@ -37,5 +37,12 @@ cd "${VM_WORKDIR}"
   --allow-untagged '${ALLOW_UNTAGGED}' \
   --allow-uncommitted '${ALLOW_UNCOMMITTED}' \
   --remote-derivative-packages '${ALLOW_REMOTE}'
+
+./.github/scripts/prepare-standalone.sh \
+  --flavor '${flavors_list:-}' \
+  --arch '${BUILD_ARCH}' \
+  --type '${BUILD_TYPE}' \
+  --freshness '${BUILD_FRESHNESS}' \
+  --target '${dist_build_multi_target_list:-qcow2}'
 "
 

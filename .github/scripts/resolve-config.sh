@@ -37,7 +37,7 @@ remote_derivative_packages="false"
 
 case "${build_mode}" in
   nightly)
-    matrix_assets="cli-vm-amd64 kicksecure-lxqt-amd64-vm whonix-lxqt-amd64-vm"
+    matrix_assets="kicksecure-cli-amd64-vm kicksecure-lxqt-amd64-vm whonix-gateway-cli-amd64-vm whonix-gateway-lxqt-amd64-vm whonix-workstation-cli-amd64-vm whonix-workstation-lxqt-amd64-vm"
     release_name="Nightly Build:"
     freshness="current"
     ;;
