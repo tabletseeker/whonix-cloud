@@ -27,6 +27,10 @@ on:
       - "build_sources/frozen-snapshot-timestamp"
       - "build_sources/debian_stable_frozen_direct_clearnet.sources.in"
       - ".github/scripts/resolve-cache-meta.sh"
+      - ".github/scripts/vm-boot.sh"
+      - ".github/scripts/vm-build-oci.sh"
+      - ".github/scripts/vm-provision.sh"
+      - ".github/scripts/vm-run.sh"
       - ".github/workflows/oci-image-cache.yaml"
 
 permissions:
@@ -51,6 +55,7 @@ jobs:
             fromJSON('["frozen", "current"]')
           }}
     env:
+      BUILD_ARCH: amd64
       BUILD_FRESHNESS: ${{ matrix.freshness }}
       INTERACTIVE: "false"
       ENGINE: podman
@@ -85,22 +90,34 @@ jobs:
               hashFiles('oci/*', 'build_sources/debian_stable_frozen_direct_clearnet.sources.in')
             ) }}
 
-      - name: Install Host OCI Dependencies
+      - name: Set Up Host KVM & QEMU
         if: steps.restore-oci.outputs.cache-hit != 'true'
         shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends buildah podman zstd uidmap slirp4netns fuse-overlayfs
-          grep -q "^$(id -un):" /etc/subuid || sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$(id -un)"
+        env:
+          CLEANUP: "false"
+        run: ./.github/scripts/setup-host.sh
+
+      - name: Prepare Debian Trixie Base Image
+        if: steps.restore-oci.outputs.cache-hit != 'true'
+        uses: ./.github/actions/prepare-debian-base
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          build_mode: release
+
+      - name: Boot & Provision Debian Build VM
+        if: steps.restore-oci.outputs.cache-hit != 'true'
+        shell: bash
+        run: ./.github/scripts/vm-boot.sh
 
       - name: Build & Export Derivative Maker OCI Image
         if: steps.restore-oci.outputs.cache-hit != 'true'
         shell: bash
-        run: |
-          ./oci/derivative-maker-oci-run --build-only
-          buildah push --quiet "localhost/derivative-maker-oci:$(uname -m)" docker-archive:/dev/stdout | zstd -T0 -3 -f -o oci-image.tar.zst
-          zstd --test --quiet -- oci-image.tar.zst
-          ls -lh -- oci-image.tar.zst
+        run: ./.github/scripts/vm-build-oci.sh
+
+      - name: Shutdown VM
+        if: ${{ !cancelled() && steps.restore-oci.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: ./.github/scripts/vm-sync-helper.sh shutdown-vm "${GITHUB_WORKSPACE}/qemu.pid"
 
       - name: Save Derivative Maker OCI Image
         id: save-oci
