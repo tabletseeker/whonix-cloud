@@ -1,0 +1,106 @@
+## Copyright (C) 2026-2027 tabletseeker <tabletseeker-git@protonmail.com>
+## See the LICENSE for conditions of reproduction or redistribution.
+## All rights reserved by the repository maintainer
+
+name: Prepare Derivative Maker OCI Image
+description: Restore or build, verify, cache, and prune the pre-built Derivative Maker OCI image archive.
+
+inputs:
+  output_path:
+    description: Output compressed OCI archive path
+    required: false
+    default: oci-image.tar.zst
+  tier:
+    description: Freshness tier resolved by resolve-cache-meta.sh (frozen or current)
+    required: true
+  arch:
+    description: Target CPU architecture
+    required: true
+  prune_regex:
+    description: Regex matching superseded OCI cache keys to prune
+    required: true
+  build_mode:
+    description: Workflow build mode (cache, nightly, release, test)
+    required: true
+  setup_host:
+    description: Run setup-host.sh before building on a cache miss
+    required: false
+    default: "true"
+  github_token:
+    description: GitHub token with actions:write permission for cache pruning
+    required: true
+
+outputs:
+  cache-hit:
+    description: Whether the OCI image archive was restored from cache
+    value: ${{ steps.restore-oci.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore Derivative Maker OCI Image
+      id: restore-oci
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ inputs.output_path }}
+        key: >-
+          ${{ format(
+            'oci-trixie-{0}-{1}-{2}',
+            inputs.tier,
+            inputs.arch,
+            hashFiles('oci/*', 'build_sources/debian_stable_frozen_direct_clearnet.sources.in')
+          ) }}
+
+    - name: Set Up Host KVM & QEMU
+      if: steps.restore-oci.outputs.cache-hit != 'true' && inputs.setup_host == 'true'
+      shell: bash
+      env:
+        CLEANUP: "false"
+      run: ./.github/scripts/setup-host.sh
+
+    - name: Prepare Debian Trixie Base Image
+      if: steps.restore-oci.outputs.cache-hit != 'true'
+      uses: ./.github/actions/prepare-debian-base
+      with:
+        github_token: ${{ inputs.github_token }}
+        build_mode: release
+
+    - name: Boot & Provision Debian Build VM
+      if: steps.restore-oci.outputs.cache-hit != 'true'
+      shell: bash
+      run: ./.github/scripts/vm-boot.sh
+
+    - name: Build & Export Derivative Maker OCI Image
+      if: steps.restore-oci.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        BUILD_ARCH: ${{ inputs.arch }}
+        OCI_ARCHIVE: ${{ inputs.output_path }}
+      run: ./.github/scripts/vm-build-oci.sh
+
+    - name: Shutdown VM
+      if: ${{ !cancelled() && steps.restore-oci.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: ./.github/scripts/vm-sync-helper.sh shutdown-vm "${GITHUB_WORKSPACE}/qemu.pid"
+
+    - name: Save Derivative Maker OCI Image
+      id: save-oci
+      if: >-
+        inputs.build_mode == 'cache' &&
+        (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
+        steps.restore-oci.outputs.cache-hit != 'true' &&
+        hashFiles(format('{0}', inputs.output_path)) != ''
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ inputs.output_path }}
+        key: ${{ steps.restore-oci.outputs.cache-primary-key }}
+
+    - name: Prune Superseded OCI Caches
+      if: steps.restore-oci.outputs.cache-hit != 'true' && steps.save-oci.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+        PRUNE_REGEX: ${{ inputs.prune_regex }}
+      run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
+

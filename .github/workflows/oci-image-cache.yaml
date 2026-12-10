@@ -16,6 +16,14 @@ on:
           - "all"
           - "frozen"
           - "current"
+      build_arch:
+        description: "Target CPU architecture"
+        required: false
+        default: "amd64"
+        type: choice
+        options:
+          - "amd64"
+          - "arm64"
   schedule:
     - cron: "30 0 * * 1"
   push:
@@ -26,6 +34,7 @@ on:
       - "oci/**"
       - "build_sources/frozen-snapshot-timestamp"
       - "build_sources/debian_stable_frozen_direct_clearnet.sources.in"
+      - ".github/actions/prepare-oci-image/action.yaml"
       - ".github/scripts/resolve-cache-meta.sh"
       - ".github/scripts/vm-boot.sh"
       - ".github/scripts/vm-build-oci.sh"
@@ -38,12 +47,12 @@ permissions:
   actions: write
 
 concurrency:
-  group: derivative-maker-oci-cache-${{ github.ref_name }}
+  group: derivative-maker-oci-cache-${{ github.ref_name }}-${{ inputs.build_arch || 'amd64' }}
   cancel-in-progress: false
 
 jobs:
   warm-oci-image:
-    name: Build & Cache OCI (${{ matrix.freshness }})
+    name: Build & Cache OCI (${{ matrix.freshness }}-${{ inputs.build_arch || 'amd64' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -55,7 +64,7 @@ jobs:
             fromJSON('["frozen", "current"]')
           }}
     env:
-      BUILD_ARCH: amd64
+      BUILD_ARCH: ${{ inputs.build_arch || 'amd64' }}
       BUILD_FRESHNESS: ${{ matrix.freshness }}
       INTERACTIVE: "false"
       ENGINE: podman
@@ -72,70 +81,17 @@ jobs:
         env:
           FRESHNESS: ${{ matrix.freshness }}
           SNAP_HASH: ${{ hashFiles('build_sources/frozen-snapshot-timestamp') }}
-          ARCH: amd64
+          ARCH: ${{ inputs.build_arch || 'amd64' }}
           RUN_ID: ${{ github.run_id }}
-          ARTIFACT_ID: ${{ matrix.freshness }}-oci-cache-amd64
+          ARTIFACT_ID: ${{ matrix.freshness }}-oci-cache-${{ inputs.build_arch || 'amd64' }}
         run: ./.github/scripts/resolve-cache-meta.sh
 
-      - name: Restore Derivative Maker OCI Image
-        id: restore-oci
-        uses: actions/cache/restore@v5
+      - name: Prepare Derivative Maker OCI Image
+        uses: ./.github/actions/prepare-oci-image
         with:
-          path: oci-image.tar.zst
-          key: >-
-            ${{ format(
-              'oci-trixie-{0}-{1}-{2}',
-              steps.cache-meta.outputs.tier,
-              'amd64',
-              hashFiles('oci/*', 'build_sources/debian_stable_frozen_direct_clearnet.sources.in')
-            ) }}
-
-      - name: Set Up Host KVM & QEMU
-        if: steps.restore-oci.outputs.cache-hit != 'true'
-        shell: bash
-        env:
-          CLEANUP: "false"
-        run: ./.github/scripts/setup-host.sh
-
-      - name: Prepare Debian Trixie Base Image
-        if: steps.restore-oci.outputs.cache-hit != 'true'
-        uses: ./.github/actions/prepare-debian-base
-        with:
+          tier: ${{ steps.cache-meta.outputs.tier }}
+          arch: ${{ inputs.build_arch || 'amd64' }}
+          prune_regex: ${{ steps.cache-meta.outputs.oci_prune_regex }}
+          build_mode: cache
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          build_mode: release
-
-      - name: Boot & Provision Debian Build VM
-        if: steps.restore-oci.outputs.cache-hit != 'true'
-        shell: bash
-        run: ./.github/scripts/vm-boot.sh
-
-      - name: Build & Export Derivative Maker OCI Image
-        if: steps.restore-oci.outputs.cache-hit != 'true'
-        shell: bash
-        run: ./.github/scripts/vm-build-oci.sh
-
-      - name: Shutdown VM
-        if: ${{ !cancelled() && steps.restore-oci.outputs.cache-hit != 'true' }}
-        shell: bash
-        run: ./.github/scripts/vm-sync-helper.sh shutdown-vm "${GITHUB_WORKSPACE}/qemu.pid"
-
-      - name: Save Derivative Maker OCI Image
-        id: save-oci
-        if: >-
-          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing') &&
-          steps.restore-oci.outputs.cache-hit != 'true' &&
-          hashFiles('oci-image.tar.zst') != ''
-        uses: actions/cache/save@v5
-        with:
-          path: oci-image.tar.zst
-          key: ${{ steps.restore-oci.outputs.cache-primary-key }}
-
-      - name: Prune Superseded OCI Caches
-        if: steps.restore-oci.outputs.cache-hit != 'true' && steps.save-oci.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PRUNE_REGEX: ${{ steps.cache-meta.outputs.oci_prune_regex }}
-        run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
 

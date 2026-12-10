@@ -155,18 +155,15 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           build_mode: ${{ inputs.build_mode }}
 
-      - name: Restore Derivative Maker OCI Image
-        id: restore-oci
-        uses: actions/cache/restore@v5
+      - name: Prepare Derivative Maker OCI Image
+        uses: ./.github/actions/prepare-oci-image
         with:
-          path: oci-image.tar.zst
-          key: >-
-            ${{ format(
-              'oci-trixie-{0}-{1}-{2}',
-              steps.cache-meta.outputs.tier,
-              inputs.arch,
-              hashFiles('oci/*', 'build_sources/debian_stable_frozen_direct_clearnet.sources.in')
-            ) }}
+          tier: ${{ steps.cache-meta.outputs.tier }}
+          arch: ${{ inputs.arch }}
+          prune_regex: ${{ steps.cache-meta.outputs.oci_prune_regex }}
+          build_mode: ${{ inputs.build_mode }}
+          setup_host: "false"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore Approx Package Repository
         uses: actions/cache/restore@v5

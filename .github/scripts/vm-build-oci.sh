@@ -16,7 +16,7 @@ readonly WORKSPACE_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
 readonly VM_HELPER="${SCRIPT_DIR}/vm-sync-helper.sh"
 readonly VM_RUN="${SCRIPT_DIR}/vm-run.sh"
 readonly VM_WORKDIR="/home/debian/build-workspace"
-readonly OCI_ARCHIVE="${WORKSPACE_DIR}/oci-image.tar.zst"
+readonly OCI_ARCHIVE="${OCI_ARCHIVE:-${WORKSPACE_DIR}/oci-image.tar.zst}"
 
 main() {
   echo "== Syncing OCI build context into Debian VM =="
