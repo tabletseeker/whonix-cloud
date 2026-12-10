@@ -73,7 +73,7 @@ compress_libvirt_archive() {
   safe-rm --force -- "${archive_basename}"
 
   local total_size
-  total_size="$(du --apparent-size --bytes --total "${archive_members[@]}" | awk 'END {print $1}')"
+  total_size="$(du --bytes --total "${archive_members[@]}" | awk 'END {print $1}')"
 
   tar \
     --create \
