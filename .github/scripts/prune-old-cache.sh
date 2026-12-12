@@ -11,36 +11,49 @@ set -o errtrace
 shopt -s inherit_errexit
 shopt -s shift_verbose
 
-die() {
-  printf 'ERROR: %s\n' "$*" >&2
-  exit 1
-}
+: "${GH_TOKEN:?}"
+: "${GITHUB_REPOSITORY:?}"
+: "${GITHUB_REF:?}"
+
+if (( $# != 1 )) || [[ -z "${1}" ]]; then
+  printf 'Usage: %s <KEY_REGEX>\n' "${0##*/}" >&2
+  exit 2
+fi
+
+readonly PRUNE_REGEX="$1"
+readonly CACHE_LIMIT=500
 
 prune_caches() {
-  local prune_regex="$1"
-  local entries deleted_count=0
+  local raw_json kept_key entries
+  local deleted_count=0
   local cache_id cache_key created_at
 
-  entries="$(
+  raw_json="$(
     gh cache list \
       --repo "${GITHUB_REPOSITORY}" \
       --ref "${GITHUB_REF}" \
       --sort created_at \
       --order desc \
-      --limit 500 \
+      --limit "${CACHE_LIMIT}" \
       --json id,key,createdAt \
-      --jq --arg re "${prune_regex}" \
-        '[.[] | select(.key | test($re))] | sort_by(.createdAt) | .[:-1] | .[] | "\(.id)\t\(.key)\t\(.createdAt)"'
+      | jq -c --arg re "${PRUNE_REGEX}" \
+        '[.[] | select(.key | test($re))] | sort_by(.createdAt)'
   )"
 
+  kept_key="$(jq -r '.[-1].key // empty' <<< "${raw_json}")"
+  entries="$(jq -r '.[:-1] | .[] | "\(.id)\t\(.key)\t\(.createdAt)"' <<< "${raw_json}")"
+
   if [[ -z "${entries}" ]]; then
-    printf 'INFO: No superseded caches matched regex: %s\n' "${prune_regex}"
+    printf 'INFO: No superseded caches matched regex: %s (retained: %s)\n' \
+      "${PRUNE_REGEX}" "${kept_key:-none}"
     return 0
   fi
 
+  printf 'INFO: Retaining newest cache: %s\n' "${kept_key}"
+
   while IFS=$'\t' read -r cache_id cache_key created_at; do
     [[ -n "${cache_id}" ]] || continue
-    printf 'INFO: Deleting superseded cache: key=%s created_at=%s id=%s\n' \
+    printf 'INFO: Pruning superseded cache: key=%s created_at=%s id=%s\n' \
       "${cache_key}" "${created_at}" "${cache_id}"
     gh cache delete "${cache_id}" --repo "${GITHUB_REPOSITORY}"
     deleted_count=$(( deleted_count + 1 ))
@@ -50,17 +63,9 @@ prune_caches() {
 }
 
 main() {
-  if (( $# != 1 )) || [[ -z "${1}" ]]; then
-    printf 'Usage: %s <KEY_REGEX>\n' "${0##*/}" >&2
-    exit 2
-  fi
-
-  [[ -n "${GH_TOKEN:-}" ]] || die "GH_TOKEN is required."
-  [[ -n "${GITHUB_REPOSITORY:-}" ]] || die "GITHUB_REPOSITORY is required."
-  [[ -n "${GITHUB_REF:-}" ]] || die "GITHUB_REF is required."
-
-  prune_caches "$1"
+  prune_caches
 }
 
 main "$@"
+
 
