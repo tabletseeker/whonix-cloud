@@ -137,9 +137,11 @@ success="true"
 ## the related aarch64 'sq' panic that qemu 10.2.0 fixes -- this workaround is
 ## not removable by upgrading the build host's qemu.
 ## https://github.com/org-ai-assisted/qemu-x86_64-aes-gcm-miscompile-ppc64el
-if ! sudo --non-interactive -u "dm-vbox-temp" env --unset=XDG_RUNTIME_DIR FLOCKER=/usr/bin/dist-installer-cli-standalone OPENSSL_ia32cap=0 DIST_APTGETOPT_SERIALIZED="${DIST_APTGETOPT_SERIALIZED}" bash -x /usr/bin/dist-installer-cli-standalone "${dist_installer_cli_arguments[@]}" ; then
+ln --symbolic --force -- /usr/bin/dist-installer-cli-standalone /tmp/dist-installer-cli-standalone
+if ! sudo --non-interactive -u "dm-vbox-temp" env --unset=XDG_RUNTIME_DIR OPENSSL_ia32cap=0 DIST_APTGETOPT_SERIALIZED="${DIST_APTGETOPT_SERIALIZED}" bash -xc 'source /usr/bin/dist-installer-cli-standalone && run_installer "$@"' /tmp/dist-installer-cli-standalone "${dist_installer_cli_arguments[@]}" ; then
   success=false
 fi
+safe-rm --force -- /tmp/dist-installer-cli-standalone
 
 #last_run_integer="$(printf '%s ' "/home/dm-vbox-temp/dist-installer-cli-download/logs/"/* | awk '{print NF}')"
 

@@ -77,7 +77,6 @@ write_buildconfig_overrides() {
 
   cat << EOF > "${CI_OVERRIDE_CONF}"
 #!/bin/bash
-export rsync_cmd="true"
 export signing_key_email="${DEBEMAIL:-}"
 export dist_build_apt_freshness_selected="${freshness}"
 export dist_build_sources_list_primary="${CI_SOURCES_FILE}"
