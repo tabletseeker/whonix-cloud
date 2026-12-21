@@ -133,7 +133,7 @@ def category(name):
         return "checksums"
     if original_name.endswith(".torrent"):
         return "torrents"
-    if original_name.endswith(".dm-buildinfo"):
+    if original_name.endswith((".dm-buildinfo", ".cdx.json")):
         return "buildinfo"
     if is_primary(name):
         return "primary"
@@ -289,7 +289,7 @@ important = {
     )
     or path.name.lower() in {
         "whonix-developer-tabletseeker.asc",
-        "derivative-maker-signify.pub",
+        "whonix-cloud-signify.pub",
     }
 }
 

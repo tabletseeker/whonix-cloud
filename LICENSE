@@ -11,14 +11,12 @@ Copyright (C) 2026 - 2027 tabletseeker <tabletseeker-git@protonmail.com>
 Specifically, the following directories and files contain original additions
 and/or modifications authored for this fork:
   - oci/*
-  - help-steps/ci-signing-setup
   - .github/*
   - .github/actions/*
   - .github/scripts/*
   - .github/workflows/*
   - media/*
   - README.md
-  - build-steps.d/5200_prepare-release
 
 In accordance with Section 5 of the GNU Affero General Public License,
 version 3, this modified work as a whole—including all fork additions listed

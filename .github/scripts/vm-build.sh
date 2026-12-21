@@ -29,8 +29,21 @@ echo "== Launching release pipeline =="
 cd "${VM_WORKDIR}"
 
 ./oci/derivative-maker-oci-run -- bash -c "
-./help-steps/ci-signing-setup && \
+./.github/scripts/container-setup.sh
 ./help-steps/dm-build-official \
+  --arch '${BUILD_ARCH}' \
+  --type '${BUILD_TYPE}' \
+  --freshness '${BUILD_FRESHNESS}' \
+  --allow-untagged '${ALLOW_UNTAGGED}' \
+  --allow-uncommitted '${ALLOW_UNCOMMITTED}' \
+  --remote-derivative-packages '${ALLOW_REMOTE}'
+
+./.github/scripts/prepare-standalone.sh \
+  --repo true \
+  --tb closed \
+  --freedom false \
+  --target qcow2 \
+  --flavor '${flavors_list:-}' \
   --arch '${BUILD_ARCH}' \
   --type '${BUILD_TYPE}' \
   --freshness '${BUILD_FRESHNESS}' \

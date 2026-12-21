@@ -1,0 +1,97 @@
+## Copyright (C) 2026-2027 tabletseeker <tabletseeker-git@protonmail.com>
+## See the LICENSE for conditions of reproduction or redistribution.
+## All rights reserved by the repository maintainer
+
+name: Derivative Maker OCI Image Cache
+
+on:
+  workflow_dispatch:
+    inputs:
+      freshness:
+        description: "APT sources freshness tier to warm"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - "all"
+          - "frozen"
+          - "current"
+      build_arch:
+        description: "Target CPU architecture"
+        required: false
+        default: "amd64"
+        type: choice
+        options:
+          - "amd64"
+          - "arm64"
+  schedule:
+    - cron: "30 0 * * 1"
+  push:
+    branches:
+      - master
+      - testing
+    paths:
+      - "oci/**"
+      - "build_sources/frozen-snapshot-timestamp"
+      - "build_sources/debian_stable_frozen_direct_clearnet.sources.in"
+      - ".github/actions/prepare-oci-image/action.yaml"
+      - ".github/scripts/resolve-cache-meta.sh"
+      - ".github/scripts/vm-boot.sh"
+      - ".github/scripts/vm-build-oci.sh"
+      - ".github/scripts/vm-provision.sh"
+      - ".github/scripts/vm-run.sh"
+      - ".github/workflows/oci-image-cache.yaml"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: derivative-maker-oci-cache-${{ github.ref_name }}-${{ inputs.build_arch || 'amd64' }}
+  cancel-in-progress: false
+
+jobs:
+  warm-oci-image:
+    name: Build & Cache OCI (${{ matrix.freshness }}-${{ inputs.build_arch || 'amd64' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        freshness: >-
+          ${{
+            inputs.freshness == 'frozen' && fromJSON('["frozen"]') ||
+            inputs.freshness == 'current' && fromJSON('["current"]') ||
+            fromJSON('["frozen", "current"]')
+          }}
+    env:
+      BUILD_ARCH: ${{ inputs.build_arch || 'amd64' }}
+      BUILD_FRESHNESS: ${{ matrix.freshness }}
+      INTERACTIVE: "false"
+      ENGINE: podman
+    steps:
+      - name: Checkout Build Source
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: false
+
+      - name: Prepare Cache Metadata
+        id: cache-meta
+        shell: bash
+        env:
+          FRESHNESS: ${{ matrix.freshness }}
+          SNAP_HASH: ${{ hashFiles('build_sources/frozen-snapshot-timestamp') }}
+          ARCH: ${{ inputs.build_arch || 'amd64' }}
+          RUN_ID: ${{ github.run_id }}
+          ARTIFACT_ID: ${{ matrix.freshness }}-oci-cache-${{ inputs.build_arch || 'amd64' }}
+        run: ./.github/scripts/resolve-cache-meta.sh
+
+      - name: Prepare Derivative Maker OCI Image
+        uses: ./.github/actions/prepare-oci-image
+        with:
+          tier: ${{ steps.cache-meta.outputs.tier }}
+          arch: ${{ inputs.build_arch || 'amd64' }}
+          prune_regex: ${{ steps.cache-meta.outputs.oci_prune_regex }}
+          build_mode: cache
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+

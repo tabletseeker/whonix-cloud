@@ -9,7 +9,7 @@
 
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0%2B-2f3542?style=for-the-badge&logo=unlicense&logoColor=white" alt="License AGPL-3.0+"></a>
   <a href="https://github.com/tabletseeker/whonix-cloud/issues"><img src="https://img.shields.io/github/issues/tabletseeker/whonix-cloud?style=for-the-badge&color=26b861&logo=helpdesk&logoColor=white" alt="GitHub issues"></a>
-  <a href="https://github.com/tabletseeker/whonix-cloud/discussions"><img src="https://img.shields.io/github/discussions/tabletseeker/whonix-cloud?style=for-the-badge&logo=github" alt="GitHub Discussions"></a>
+  <a href="https://github.com/tabletseeker/whonix-cloud/discussions"><img src="https://img.shields.io/github/discussions/tabletseeker/whonix-cloud?style=for-the-badge&logo=livechat&logoColor=white" alt="GitHub Discussions"></a>
   <a href="https://github.com/tabletseeker/whonix-cloud/releases"><img src="https://img.shields.io/github/v/release/tabletseeker/whonix-cloud?include_prereleases&style=for-the-badge&logo=github" alt="Latest release"></a>
   <a href="https://github.com/tabletseeker/whonix-cloud/actions/workflows/matrix-release.yaml"><img src="https://img.shields.io/github/actions/workflow/status/tabletseeker/whonix-cloud/matrix-release.yaml?branch=master&style=for-the-badge&logo=bilibili&logoColor=white&label=pipeline" alt="CI status"></a>
 
@@ -43,14 +43,14 @@ Maintained by Whonix contributors, Whonix-Cloud™ aims to provide maximum trans
 | :--- | :--- | :--- |
 | [**1. Start Here**](#-start-here) | Purpose, scope, downloads, and first steps | `README.md`, `.github/` |
 | [**2. Highlights & Core Design**](#-highlights) | Transparency, isolation, provenance, and caching | `matrix.yaml`, `container.yaml`, `oci/*` |
-| [**3. Changes & Goals**](#-modifications) | Unmodified core, Isolated CI, Repository Vision | `oci/*`, `.github/*`, `help-steps/ci-signing-setup` |
+| [**3. Changes & Goals**](#-modifications) | Unmodified core, Isolated CI, Repository Vision | `oci/*`, `.github/*` |
 | [**4. Images & Releases**](#-images--releases) | Production releases, nightlies, assets, and verification | `gather-artifacts.sh`, `render-notes.py` |
 | [**5. CI Architecture**](#%EF%B8%8F-ci-architecture) | Control plane, runner, guest, and OCI container | `resolve-config.sh`, `vm-setup.sh`, `derivative-maker-oci-run` |
 | [**6. Debian Guest Base Image**](#debian-guest-image-pipeline) | Base Image that hosts build container | `build-debian-base.sh`, `verify-debian-base.sh` |
 | [**7. Build Modes & Schedules**](#%EF%B8%8F-build-modes--schedules) | Release, nightly, cache, and concurrency behavior | `resolve-config.sh`, `generate-matrix.sh`, `publish-release.sh` |
 | [**8. Matrix Asset System**](#-matrix-asset-system) | JSON descriptors, presets, bundles, and validation | `.github/scripts/matrix-assets/`, `generate-matrix.sh` |
 | [**9. Caching**](#-multi-layer-caching) | Debian base, OCI image, and approximate package caches | `prepare-debian-base`, `update-approx-cache`, `vm-sync-helper.sh` |
-| [**10. Security & Signing**](#%EF%B8%8F-security--signing) | Secrets, provenance, signatures, and trust boundaries | `ci-signing-setup`, `git_sanity_test`, `publish-release.sh` |
+| [**10. Security & Signing**](#%EF%B8%8F-security--signing) | Secrets, provenance, signatures, and trust boundaries | `ci-signing-setup.sh`, `git_sanity_test`, `publish-release.sh` |
 | [**11. Local Building & Operations**](#%EF%B8%8F-local-building--operations) | Local OCI builds and maintenance runbook | `derivative-maker-oci-run`, `build-debian-vm-base.sh` |
 | [**12. Troubleshooting & Contributing**](#-troubleshooting--contributing) | Diagnostics, failures, review checklist, and changes | `CONTRIBUTING.md`, workflow logs |
 | [**13. Credits & Community**](#-credits--community) | Upstream projects, maintainers, support, and discussions | `derivative-maker`, Kicksecure, Whonix |
@@ -65,7 +65,7 @@ Maintained by Whonix contributors, Whonix-Cloud™ aims to provide maximum trans
 > While public logs and build tracing vastly improve reproducibility, they do not eliminate trust in the GitHub infrastructure or Debian package mirrors.
 > **Always** review the exact source revision and verify signatures with the prescribed keys obtained through trusted channels.
 
-### Purpose & Architecture
+### Purpose
 
 **Whonix-Cloud™** has two core objectives:
 1. **Upstream Contingency:** Provide an independent, verifiable build pipeline in case upstream infrastructure is ever compromised or unavailable.
@@ -79,7 +79,7 @@ To achieve this, build coordination and automation adheres to the following prin
 - **Restoring** `approx` APT, base image and OCI caches.
 - **Staging** complete build logs, manifests, and SHA-512 checksums.
 - **Signing** all (isolated) artifacts with **Sequoia OpenPGP** and **Signify** (upstream convention).
-- **Publishing**  Official Production or rolling Nightly Releases.
+- **Publishing**  Official Production or Rolling Nightly Releases.
 
 | Goal | Start with |
 | :--- | :--- |
@@ -92,24 +92,7 @@ To achieve this, build coordination and automation adheres to the following prin
 | Ask a question | [GitHub Discussions](https://github.com/tabletseeker/whonix-cloud/discussions) |
 | Report a defect | [GitHub Issues](https://github.com/tabletseeker/whonix-cloud/issues) |
 
-### Project boundaries
-
-Whonix-Cloud **does**:
-
-- Publicly create, sign, verify and dispatch builds.
-- Generate and validate descriptor-driven matrices.
-- Resolve source revisions, versions, tags, and publication targets.
-- Isolate builds behind runner, guest VM, and OCI container boundaries.
-- Produce detailed logs, manifests, checksums, and signatures.
-- Preserve a public, inspectable workflow trace of the entire pipeline.
-
-Whonix-Cloud **does not**:
-
-- Remove trust in GitHub, upstream Debian repositories or mirrors.
-- Modify official Whonix or Kicksecure source code.
-- Replace official Whonix or Kicksecure installation guidance.
-
-### Upstream relationship and future goals
+### Upstream Relationship
 
 The design intent is to make publicly accessible **all** aspects of Whonix/Kicksecure production, while fully maintaining official Kicksecure/Whonix source code integrity and immutability.
 
@@ -117,7 +100,7 @@ The design intent is to make publicly accessible **all** aspects of Whonix/Kicks
 > This repository tracks upstream `derivative-maker` source code and exclusively makes changes to Github CI
 > orchestration, while leaving Whonix/Kicksecure packages or any other official infrastructure completely pristine and unmodified.
 
-See [🔽 Changes & Goals](#-modifications) for further details.
+See  [🔽 Changes & Goals](#-modifications) for further details.
 
 ---
 
@@ -163,7 +146,6 @@ Priority: Low
 Added files:
 ```
   - oci/*
-  - help-steps/ci-signing-setup
   - .github/*
   - .github/actions/*
   - .github/scripts/*
@@ -175,7 +157,7 @@ Reason:
 * Upgrade deprecated and semi-closed source (docker) `derivative-maker-docker`
   * This docker implementation for derivative-maker was originally designed ([whonix-builder](https://github.com/tabletseeker/whonix_builder)) and later refined/contributed upstream by @tabletseeker.
   * The new `derivative-maker-oci` improves systemd initialization, modernizes/simplifies the codebase using buildah and enables the use of multiple (open) engines, i.e. podman, nerdctl, buildah, colima etc.
-  * See [🔽 Derivative-Maker-OCI](https://github.com/tabletseeker/whonix-cloud/blob/master/oci/README.md) to view the full oci documentation.
+  * See  [🔽 Derivative-Maker-OCI](https://github.com/tabletseeker/whonix-cloud/blob/master/oci/README.md) to view the full oci documentation.
 * Establish signing setup and buildconfig.d optimization
 * Implement Whonix-Cloud™ CI Workflows and Scripts
 
@@ -230,8 +212,6 @@ A release combines:
 > [!NOTE]
 > Each Release Type displays the following layout, i.e. manifest + assets, in a collapsed view.
 
-<img src="media/manifest_nightly_cli.png" height="25%" width="25%" alt="Example nightly manifest table"> <img src="media/manifest_release_cli.png" height="25%" width="25%" alt="Example release manifest table">
-
 <img src="media/manifest_release_lxqt.png" height="25%" width="25%" alt="Example release manifest table"> <img src="media/manifest_nightly_lxqt.png" height="25%" width="25%" alt="Example release manifest table">
 
 <img src="media/asset_display.png" height="80%" width="80%" alt="Example categorized release assets">
@@ -285,8 +265,8 @@ sq verify \
   Kicksecure-CLI-<version>.Intel_AMD64.qcow2.libvirt.xz
 ```
 
-Obtain the signing certificate through a trusted channel. Adapt the filename
-and certificate to the selected Release.
+> [!Tip]
+> All verification assets are automatically included with every release, while also being featured on the quick checksum display.
 
 ### 5. Verify Signify
 
@@ -348,7 +328,7 @@ operations, and OCI execution across four layers:
                                        ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Layer 4: Derivative-Maker OCI Container (oci/derivative-maker-oci-run)       │
-│  ├── ci-signing-setup      (Imports GPG/sq keys, signify key, sq-git check)  │
+│  ├── ci-signing-setup.sh      (Imports GPG/sq keys, signify key, sq-git check)  │
 │  └── dm-build-official     (cowbuilder, grml-debootstrap, approx :9977)      │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -629,6 +609,8 @@ Verified QCOW2 ref=a1b2c3d4e5f678901234567890abcdef12345678 size=50G sha512=9f86
 │   ├── setup-host.sh
 │   ├── vm-setup.sh
 │   ├── vm-provision.sh
+│   ├── ci-signing-setup.sh
+│   ├── seed-backport-packages.sh
 │   ├── vm-build.sh
 │   ├── vm-sync-helper.sh
 │   ├── gather-artifacts.sh
@@ -638,11 +620,8 @@ Verified QCOW2 ref=a1b2c3d4e5f678901234567890abcdef12345678 size=50G sha512=9f86
     ├── matrix-release.yaml
     └── container.yaml
 
-help-steps/
-└── ci-signing-setup/
-
 oci/
-├── derivative-maker-oci-bootstrap
+├── derivative-maker-oci-bootstrap   # (+ reprepro)
 ├── derivative-maker-oci-image
 ├── derivative-maker-oci-run
 └── README.md
@@ -730,7 +709,7 @@ Cache runs warm package and container state:
 sequenceDiagram
     participant T as Trigger
     participant W as Matrix workflow
-    participant S as ci-signing-setup
+    participant S as ci-signing-setup.sh
     participant D as derivative-maker
     participant C as Actions cache
 
@@ -1035,7 +1014,7 @@ A pinned source reduces mutability but does not establish source trust.
 
 ### Signing setup
 
-`help-steps/ci-signing-setup` prepares isolated container build signing and upstream policy verification without exposing production credentials to the build VM:
+`.github/scripts/ci-signing-setup.sh` prepares isolated container build signing and upstream policy verification without exposing production credentials to the build VM:
 
 - Requires `RELEASE_TAG` and refuses an uncommitted worktree unless explicitly allowed.
 - Generates ephemeral throwaway OpenPGP keys via `help-steps/signing-key-create` and writes `/home/user/buildconfig.d/openpgp-policy.toml` (preserving maintainer keys for commit verification).
@@ -1546,7 +1525,7 @@ reproducible defects. Never include private keys or tokens.
 
 **Huge** thanks to **Patrick** aka @adrelanos and his awesome team for `derivative-maker` and their pioneering work on security-hardened Debian derivatives, as well as the **Debian Cloud Team** for `debian-cloud-images`!
 
-🎉 ArrayBolt3 HulaHoopWhonix, Mycobee, velnias75, GavinPacini, Algernon-01, JasonJAyalaP, onions-knight, coquizen. Karim13014, HulaHoop0, unman, alisa-rend, JeremyRand 🎉
+🎉 ArrayBolt3 HulaHoopWhonix Mycobee velnias75 GavinPacini Algernon-01 JasonJAyalaP onions-knight coquizen Karim13014 HulaHoop0 unman alisa-rend JeremyRand 🎉
 
 **Please support the original project!**
 

@@ -43,10 +43,6 @@ on:
         description: "Container engine"
         required: true
         type: string
-      dist_build_redistributable:
-        description: "Whether the output is redistributable"
-        required: true
-        type: boolean
       allow_untagged:
         description: "Allow untagged sources"
         required: true
@@ -126,7 +122,6 @@ jobs:
       dist_build_multi_target_list: ${{ inputs.dist_build_multi_target_list }}
       dist_build_version_type: ${{ inputs.type }}
       dist_build_freshness: ${{ inputs.freshness }}
-      dist_build_redistributable: ${{ inputs.dist_build_redistributable }}
       flavor_meta_packages_to_install: ${{ inputs.flavor_meta_packages_to_install }}
       install_package_list: ${{ inputs.install_package_list }}
 
@@ -158,19 +153,17 @@ jobs:
         uses: ./.github/actions/prepare-debian-base
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          build_mode: ${{ inputs.build_mode }}
 
-      - name: Restore Derivative Maker OCI Image
-        id: restore-oci
-        uses: actions/cache/restore@v5
+      - name: Prepare Derivative Maker OCI Image
+        uses: ./.github/actions/prepare-oci-image
         with:
-          path: oci-image.tar.zst
-          key: >-
-            ${{ format(
-              'oci-trixie-{0}-{1}-{2}',
-              steps.cache-meta.outputs.tier,
-              inputs.arch,
-              hashFiles('oci/*', 'build_sources/debian_stable_frozen_direct_clearnet.sources.in')
-            ) }}
+          tier: ${{ steps.cache-meta.outputs.tier }}
+          arch: ${{ inputs.arch }}
+          prune_regex: ${{ steps.cache-meta.outputs.oci_prune_regex }}
+          build_mode: ${{ inputs.build_mode }}
+          setup_host: "false"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Restore Approx Package Repository
         uses: actions/cache/restore@v5
@@ -193,13 +186,14 @@ jobs:
           INTERACTIVE: "false"
         run: ./.github/scripts/vm-setup.sh
 
-      - name: Extract VM Caches
+      - name: Extract Approx Cache From VM
+        if: >-
+          inputs.update_approx_cache &&
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing')
         shell: bash
         env:
           UPDATE_APPROX_CACHE: ${{ inputs.update_approx_cache }}
-        run: |
-          ./.github/scripts/vm-sync-helper.sh save-cache "${GITHUB_WORKSPACE}/approx-cache.tar.zst"
-          ./.github/scripts/vm-sync-helper.sh save-oci-image "${GITHUB_WORKSPACE}/oci-image.tar.zst"
+        run: ./.github/scripts/vm-sync-helper.sh save-cache "${GITHUB_WORKSPACE}/approx-cache.tar.zst"
 
       - name: Gather & Stage Artifacts
         if: inputs.build_mode != 'cache'
@@ -208,30 +202,27 @@ jobs:
           GIT_URL: "${{ github.server_url }}/${{ github.repository }}"
         run: ./.github/scripts/gather-artifacts.sh
 
+      - name: Upload Build Logs
+        if: always() && hashFiles('build.log') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-logs-${{ github.run_id }}-${{ inputs.artifact_id }}
+          path: |
+            build.log
+            release-staging/${{ inputs.artifact_id }}-release-notes.md
+          if-no-files-found: ignore
+          retention-days: 4
+
       - name: Shutdown VM
         if: ${{ !cancelled() }}
         shell: bash
         run: ./.github/scripts/vm-sync-helper.sh shutdown-vm "${GITHUB_WORKSPACE}/qemu.pid"
 
-      - name: Save Derivative Maker OCI Image
-        id: save-oci
-        if: steps.restore-oci.outputs.cache-hit != 'true' && hashFiles('oci-image.tar.zst') != ''
-        uses: actions/cache/save@v5
-        with:
-          path: oci-image.tar.zst
-          key: ${{ steps.restore-oci.outputs.cache-primary-key }}
-
-      - name: Prune Superseded OCI Caches
-        if: steps.restore-oci.outputs.cache-hit != 'true' && steps.save-oci.outcome == 'success'
-        continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PRUNE_REGEX: ${{ steps.cache-meta.outputs.oci_prune_regex }}
-        run: ./.github/scripts/prune-old-cache.sh "${PRUNE_REGEX}"
-
       - name: Update Approx Package Repository Cache
-        if: success() && inputs.update_approx_cache
+        if: >-
+          success() &&
+          inputs.update_approx_cache &&
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/testing')
         uses: ./.github/actions/update-approx-cache
         with:
           before_size: ${{ steps.approx-before.outputs.size_approx }}

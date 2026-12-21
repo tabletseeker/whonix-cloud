@@ -1,0 +1,51 @@
+## Copyright (C) 2026-2027 tabletseeker <tabletseeker-git@protonmail.com>
+## See the LICENSE for conditions of reproduction or redistribution.
+## All rights reserved by the repository maintainer
+
+name: Debian Trixie Base Image Cache
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 22 * * 0,3"
+  push:
+    branches:
+      - master
+      - testing
+    paths:
+      - ".github/scripts/build-debian-vm-base.sh"
+      - ".github/scripts/verify-debian-vm-base.sh"
+      - ".github/scripts/setup-host.sh"
+      - ".github/actions/prepare-debian-base/action.yaml"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: debian-trixie-base-cache-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  warm-base-image:
+    name: Build & Cache Debian Trixie Base Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Base Image Scripts
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: false
+
+      - name: Install Host Dependencies
+        shell: bash
+        env:
+          CLEANUP: "false"
+        run: ./.github/scripts/setup-host.sh
+
+      - name: Prepare & Cache Debian Trixie Base Image
+        uses: ./.github/actions/prepare-debian-base
+        with:
+          build_mode: cache
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+
