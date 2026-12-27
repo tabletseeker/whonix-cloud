@@ -408,3 +408,5 @@
         url = https://github.com/Whonix/Whonix-Starter.git
         #url = https://gitlab.com/whonix/Whonix-Starter.git
 
+[submodule "packages/kicksecure/developer-meta-files"]
+	url = https://github.com/tabletseeker/developer-meta-files.git
