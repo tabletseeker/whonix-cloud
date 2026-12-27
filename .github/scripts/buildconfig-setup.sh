@@ -37,12 +37,6 @@ readonly CACHE_SKIP_STEPS=(
   5200_prepare-release
 )
 
-is_standalone_whonix_flavor() {
-  local -a flavors=()
-  read -r -a flavors <<< "${flavors_list:-}"
-  (( ${#flavors[@]} == 1 )) && [[ "${flavors[0]}" == whonix-gateway-* || "${flavors[0]}" == whonix-workstation-* ]]
-}
-
 write_apt_sources() {
   local freshness="${BUILD_FRESHNESS:-current}"
 
@@ -86,8 +80,6 @@ EOF
   if [[ "${BUILD_MODE:-}" == "cache" ]]; then
     sudo ln -sf /bin/true /usr/local/bin/dm-prepare-release
     skip_steps+=("${CACHE_SKIP_STEPS[@]}")
-  elif is_standalone_whonix_flavor; then
-    skip_steps+=("5200_prepare-release")
   fi
 
   if (( ${#skip_steps[@]} > 0 )); then

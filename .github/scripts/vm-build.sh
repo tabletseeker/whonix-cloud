@@ -28,25 +28,19 @@ git -C "${VM_WORKDIR}" submodule update --init --recursive --jobs=4
 echo "== Launching release pipeline =="
 cd "${VM_WORKDIR}"
 
+standalone_flag="false"
+read -r -a parsed_flavors <<< "${flavors_list:-}"
+if (( ${#parsed_flavors[@]} == 1 )) && [[ "${parsed_flavors[0]}" == whonix-gateway-* || "${parsed_flavors[0]}" == whonix-workstation-* ]]; then
+  standalone_flag="true"
+fi
+
 ./oci/derivative-maker-oci-run -- bash -c "
 ./.github/scripts/container-setup.sh
 ./help-steps/dm-build-official \
   --arch '${BUILD_ARCH}' \
   --type '${BUILD_TYPE}' \
   --freshness '${BUILD_FRESHNESS}' \
-  --allow-untagged '${ALLOW_UNTAGGED}' \
-  --allow-uncommitted '${ALLOW_UNCOMMITTED}' \
-  --remote-derivative-packages '${ALLOW_REMOTE}'
-
-./.github/scripts/prepare-standalone.sh \
-  --repo true \
-  --tb closed \
-  --freedom false \
-  --target qcow2 \
-  --flavor '${flavors_list:-}' \
-  --arch '${BUILD_ARCH}' \
-  --type '${BUILD_TYPE}' \
-  --freshness '${BUILD_FRESHNESS}' \
+  --standalone '${standalone_flag}' \
   --allow-untagged '${ALLOW_UNTAGGED}' \
   --allow-uncommitted '${ALLOW_UNCOMMITTED}' \
   --remote-derivative-packages '${ALLOW_REMOTE}'

@@ -3,7 +3,7 @@
   "release_flavor": "Whonix-LXQt",
   "flavors_list": "whonix-gateway-lxqt whonix-workstation-lxqt",
   "arch": "amd64",
-  "target": "qcow2",
+  "target": "virtualbox qcow2",
   "type": "vm",
   "container_engine": "podman",
   "flavor_meta_packages_to_install": "",
