@@ -26,11 +26,9 @@ run_cmd() {
 
 true "INFO: 0: $0"
 
-## Most of the arguments supported here are the ones parse-cmd handles, but we
-## need to handle '--dry-run' and '--remote-derivative-packages' here for our
-## own use, and need to parse and strip out '--show-steps', which is specific
-## to this script.
 forwarded_args=()
+cli_flavors=()
+cli_targets=()
 [ -n "${build_dry_run:-}" ] || build_dry_run='false'
 while [ "$#" -ge 1 ]; do
   case "${1}" in
@@ -64,9 +62,34 @@ while [ "$#" -ge 1 ]; do
       forwarded_args+=( "${1}" "${2}" )
       shift 2
       ;;
+    --standalone)
+      case "${2:-}" in
+        true|false)
+          dist_build_standalone="${2}"
+          ;;
+        '')
+          error '--standalone requires an argument!'
+          ;;
+        *)
+          error "--standalone only accepts 'true' or 'false' as arguments!"
+          ;;
+      esac
+      forwarded_args+=( "${1}" "${2}" )
+      shift 2
+      ;;
     --show-steps)
       export TESTING_MODE=1
       shift
+      ;;
+    --flavor)
+      [ -n "${2:-}" ] || error '--flavor requires an argument!'
+      cli_flavors+=( "${2}" )
+      shift 2
+      ;;
+    --target)
+      [ -n "${2:-}" ] || error '--target requires an argument!'
+      cli_targets+=( "${2}" )
+      shift 2
       ;;
     *)
       forwarded_args+=( "${1}" )
@@ -79,31 +102,17 @@ set -- "${forwarded_args[@]}"
 if [ "${CI:-}" = "true" ]; then
   true "INFO: Skipping test if folder ~/.ssh exists on CI."
 elif [ "${build_dry_run:-}" = "true" ]; then
-  ## '--dry-run true' is documented (see 'help-steps/parse-cmd') as
-  ## "useful for debugging dm-prepare-release"; rsync is mocked
-  ## (see 'help-steps/variables' '$rsync_cmd' default for dry-run),
-  ## so '~/.ssh' is not used for real uploads and its absence is not
-  ## an error. Coordinated with
-  ## 'build-steps.d/1100_sanity-tests'
-  ## 'check-redistributable-builds-requirements()'.
   true "INFO: Skipping test if folder ~/.ssh exists in dry-run mode."
 else
   run_cmd test -d ~/.ssh
 fi
 
 ## architecture choice
-## - If environment variable 'dist_build_target_arch' is set, honor it.
-## - On CI, build ARM64 by default since it is the most recent architecture port.
-## - Official builds default to Intel/AMD64 at the time of writing.
 build_args=()
 if ! [ "${dist_build_target_arch:-}" = "" ]; then
   architecture="${dist_build_target_arch}"
 elif [ "${CI:-}" = "true" ]; then
   architecture=arm64
-  ## Build the Kicksecure/Whonix derivative packages from source rather than
-  ## pulling prebuilt ones from the remote repository: a CI (stage) build must be
-  ## reproducible, and a reproducible image must not embed opaque prebuilt
-  ## packages. Trade-off: slower (compiles all derivative packages).
   build_args+=(--remote-derivative-packages false)
   export dist_build_upgrade_build_machine='true'
 else
@@ -111,32 +120,17 @@ else
 fi
 build_args+=(--arch "${architecture}")
 
-## Ordered as follows for the following reasons:
-## - 1) Build '--flavor kicksecure-lxqt' because building ISO, which is newer,
-##      therefore more prone to build issues. Error out quicker is better.
-## - 2) Build '--flavor whonix-gateway-lxqt' because it is required to be able to
-##      run dm-prepare-release due to unified ova files.
-## - 3) Build '--flavor whonix-workstation-lxqt' because it is the most
-##      complex, because of downloading Tor Browser as well as when used with
-##      '--target windows', because:
-## - *_prepare-build-machine downloads VirtualBox-*-Win.exe
-## - dm-prepare-release builds Whonix Windows Installer
-## - 4) Build CLI flavors because these are the least likely to have build issues.
-##
-## NOTE: Fewer flavors are build on CI. If 'CI=true', 'help-steps/parse-cmd'
-##       will inject 'build_dry_run="true"' (equivalent of '--dry-run true').
-## 'flavors_list' may be a space-separated string env var. Split it if so.
-if [ -n "${flavors_list:-}" ]; then
-  read -r -a flavors_list <<< "${flavors_list}"
+## Flavor selection is EXPLICIT and REQUIRED: repeatable '--flavor <name>', or
+## the space/newline-separated 'flavors_list' env var.
+if [ "${#cli_flavors[@]}" -gt 0 ]; then
+  flavors_list=( "${cli_flavors[@]}" )
+elif [ -n "${flavors_list:-}" ]; then
+  IFS=$' \t\n' read -r -d '' -a flavors_list < <(printf '%s' "${flavors_list}") || true
 else
-  flavors_list=(
-    kicksecure-lxqt
-    kicksecure-cli
-    whonix-gateway-lxqt
-    whonix-workstation-lxqt
-    whonix-gateway-cli
-    whonix-workstation-cli
-  )
+  flavors_list=()
+fi
+if [ "${#flavors_list[@]}" -eq 0 ]; then
+  error "No flavor selected: pass at least one '--flavor <name>' (or set 'flavors_list')."
 fi
 
 flavor_built() {
@@ -153,63 +147,52 @@ export dist_build_redistributable
 if [ "${dist_build_redistributable:-}" = "true" ]; then
   build_args+=(--repo true)
   build_args+=(--tb closed)
-  ## Install package 'firmware-nonfreedom' by default.
-  ## - Applicable to '--arch' 'amd64' only
-  ## - Applicable to for ISO builds only.
-  ## See also:
-  ## https://www.kicksecure.com/wiki/Dev/nonfree
   build_args+=(--freedom false)
 fi
 
 if [ "${remote_derivative_packages:-}" = "true" ] || [ "${CI:-}" = "true" ]; then
-  ## Skip upload of debug images, and never upload from CI.
   rsync_cmd="true simulate-only"
   export rsync_cmd
 fi
 
-## Several build steps allow us to pass multiple targets at once rather than
-## having to run them multiple times with different targets.
-##
-## Cannot mix,
-## * 1) '--target iso', and,
-## * 2) "${multi_target_args[@]}"
-## because no ISO should be built for Whonix-Gateway, Whonix-Workstation.
-## (Maybe in the future for Whonix-Host.)
-## The ISO should only be built for Kicksecure-LXQt for now.
-##
-## The ISO target is always built, regardless of what other targets we are
-## (not) building.
-multi_target_args=()
-case "${architecture:-}" in
-  amd64)
-    ## VirtualBox ova + qcow2. (amd64 for Windows, Linux, Mac)
-    multi_target_args+=(
-      "--target" "virtualbox"
-      "--target" "qcow2"
-    )
-  ;;
-  arm64)
-    ## Only qcow2 for now; VirtualBox arm64 (Mac M1/M2) disabled pending CI.
-    multi_target_args+=("--target" "qcow2")
-  ;;
-  *)
-    ## '--target qcow2' might be the most universal.
-    multi_target_args+=("--target" "qcow2")
-  ;;
-esac
+## Target selection is EXPLICIT and REQUIRED: repeatable '--target <name>', or
+## the space/newline-separated 'dist_build_multi_target_list' env var.
+target_set=()
+if [ "${#cli_targets[@]}" -gt 0 ]; then
+  target_set=( "${cli_targets[@]}" )
+elif [ -n "${dist_build_multi_target_list:-}" ]; then
+  IFS=$' \t\n' read -r -d '' -a target_set < <(printf '%s' "${dist_build_multi_target_list}") || true
+fi
+if [ "${#target_set[@]}" -eq 0 ] && [ -z "${dist_build_only_packages:-}" ]; then
+  error "No target selected: pass at least one '--target <name>' (e.g. iso, qcow2, virtualbox; or set 'dist_build_multi_target_list')."
+fi
 
-## 'dist_build_multi_target_list', when set (even to empty), is the AUTHORITATIVE
-## VM-target set for ALL steps -- the shared PREP included -- overriding the arch
-## default above. So a qcow2-only build does not prep (and does not apt-install)
-## VirtualBox in the cowbuilder chroot: '--target virtualbox' no longer leaks into
-## the shared prep, and parse-cmd never sets dist_build_virtualbox. The always-on
-## '--target iso' / '--target windows' the prep lines add are unaffected. Unset ->
-## the arch default (build every image the arch ships).
-if [ -n "${dist_build_multi_target_list+x}" ]; then
-  multi_target_args=()
-  # shellcheck disable=SC2086
-  for multi_target_item in ${dist_build_multi_target_list}; do
-    multi_target_args+=("--target" "${multi_target_item}")
+iso_requested="false"
+multi_target_args=()
+for target_item in "${target_set[@]}"; do
+  if [ "${target_item}" = "iso" ]; then
+    iso_requested="true"
+  else
+    multi_target_args+=( "--target" "${target_item}" )
+  fi
+done
+
+## Fail-closed EARLY -- BEFORE any host-mutating prep (Phase 0-2).
+if [ -z "${dist_build_only_packages:-}" ]; then
+  for flavor_item in "${flavors_list[@]}"; do
+    flavor_builds="false"
+    if [ "${#multi_target_args[@]}" -gt 0 ]; then
+      flavor_builds="true"
+    elif [ "${iso_requested}" = "true" ]; then
+      case "${flavor_item:-}" in
+        kicksecure-lxqt|kicksecure-ci-tiny-do-not-use)
+          flavor_builds="true"
+          ;;
+      esac
+    fi
+    if [ "${flavor_builds}" != "true" ]; then
+      error "No image build would be scheduled for flavor '${flavor_item}' with target(s) '${target_set[*]}': ISO is built only for kicksecure-lxqt / kicksecure-ci-tiny-do-not-use; other flavors need a VM target (e.g. '--target qcow2')."
+    fi
   done
 fi
 
@@ -217,36 +200,16 @@ fi
 ## Phase 0: early build setup.
 ############################################################
 
-## Install the minimal early build dependencies the sanity tests and build
-## machine prep needs.
 run_cmd ./build-steps.d/*_early-build-setup "${build_args[@]}" --target iso "${multi_target_args[@]}" --flavor source "$@"
 
 ############################################################
 ## Phase 1: per-flavor sanity tests.
 ############################################################
 
-## '--target windows' is omitted from some of the commands below; when used
-## everywhere, it pulls in the VirtualBox Windows installer download and an
-## Authenticode verify that fetches CRLs over the network at verify time.
-## This breaks offline builds. These files should be manually populated for an
-## offline build.
-
 for flavor_item in "${flavors_list[@]}"; do
-  ## Sanity-test the target(s) actually built for this flavor. A non-empty
-  ## multi_target_args (VM image build) is passed as-is -- deliberately WITHOUT an
-  ## added '--target iso', so a Whonix-Gateway ISO sanity does not complain the VMs
-  ## are not built yet. An EMPTY multi_target_args (dist_build_multi_target_list='',
-  ## ISO-only build) would otherwise leave NO --target and parse-cmd rejects it
-  ## ("--target must be ..."); handle that per-flavor in the else branch.
   if [ "${#multi_target_args[@]}" -gt 0 ]; then
     run_cmd ./build-steps.d/*_sanity-tests "${build_args[@]}" "${multi_target_args[@]}" --flavor "${flavor_item}" "$@"
   else
-    ## Empty multi_target_args = ISO-only build. Only the Kicksecure ISO flavors
-    ## (same gate as Phase 3 below) actually get an ISO build here, so sanity-test
-    ## '--target iso' for them only. Other flavors build no image in this config;
-    ## adding '--target iso' would set dist_build_iso=true and, for Whonix
-    ## (dist_build_type_short=whonix), trip check-copy-vms-into-raw ("Whonix VMs
-    ## need to be build first"), so skip their no-op sanity call.
     case "${flavor_item:-}" in
       kicksecure-lxqt|kicksecure-ci-tiny-do-not-use)
         run_cmd ./build-steps.d/*_sanity-tests "${build_args[@]}" --target iso --flavor "${flavor_item}" "$@"
@@ -262,25 +225,17 @@ done
 ## Phase 2: shared one-time work.
 ############################################################
 
-## Use both '--target iso' and the VM targets here, because ISO builds need
-## additional dependencies.
-
 run_cmd ./build-steps.d/*_prepare-build-machine "${build_args[@]}" --target iso "${multi_target_args[@]}" --flavor source "$@"
 run_cmd ./build-steps.d/*_cowbuilder-setup "${build_args[@]}" --target iso --target windows "${multi_target_args[@]}" --flavor source "$@"
 run_cmd ./build-steps.d/*_local-dependencies "${build_args[@]}" --target iso --target windows "${multi_target_args[@]}" --flavor source "$@"
 
-## '--flavor source' would lead to variable dist_build_hostname being unset.
-## Therefore using '--flavor kicksecure-cli' to create a raw base image.
 run_cmd ./build-steps.d/*_create-raw-image "${build_args[@]}" --target iso "${multi_target_args[@]}" --flavor kicksecure-cli --base-image-role create "$@"
-
-## '--target iso' is required to download calamares from backports.
 run_cmd ./build-steps.d/*_create-debian-packages "${build_args[@]}" --target iso "${multi_target_args[@]}" --flavor source --skip-published-packages true "$@"
 
 ############################################################
 ## Phase 3: per-flavor image builds.
 ############################################################
 
-## Skip all the one-time steps we just did and ensure we reuse the base image.
 reuse_shared_args=(
   --skip-prepare-build-machine true
   --skip-cowbuilder-setup true
@@ -290,28 +245,35 @@ reuse_shared_args=(
 )
 
 for flavor_item in "${flavors_list[@]}"; do
-  case "${flavor_item:-}" in
-    kicksecure-lxqt|kicksecure-ci-tiny-do-not-use)
-      ## ISO is built for Kicksecure LXQt and for the
-      ## kicksecure-ci-tiny-do-not-use boot-test flavor. Not for Kicksecure
-      ## CLI. Not yet for Whonix.
-      true "INFO: ISO build flavor."
-      run_cmd ./derivative-maker "${build_args[@]}" "${reuse_shared_args[@]}" --target iso --flavor "${flavor_item}" "$@"
-      ;;
-    *)
-      true "INFO: Non-ISO build flavor."
-      ;;
-  esac
+  flavor_scheduled=0
+  if [ "${iso_requested}" = "true" ]; then
+    case "${flavor_item:-}" in
+      kicksecure-lxqt|kicksecure-ci-tiny-do-not-use)
+        true "INFO: ISO build flavor."
+        run_cmd ./derivative-maker "${build_args[@]}" "${reuse_shared_args[@]}" --target iso --flavor "${flavor_item}" "$@"
+        flavor_scheduled=$(( flavor_scheduled + 1 ))
+        ;;
+      *)
+        true "INFO: Non-ISO build flavor."
+        ;;
+    esac
+  else
+    true "INFO: ISO not requested (no '--target iso'): skipping ISO build for ${flavor_item}."
+  fi
 
   if [ "${#multi_target_args[@]}" -gt 0 ]; then
     run_cmd ./derivative-maker "${build_args[@]}" "${reuse_shared_args[@]}" "${multi_target_args[@]}" --flavor "${flavor_item}" "$@"
+    flavor_scheduled=$(( flavor_scheduled + 1 ))
   else
     true "INFO: dist_build_multi_target_list empty: no multi-target VM image build for ${flavor_item}."
+  fi
+
+  if [ "${flavor_scheduled}" -eq 0 ]; then
+    error "No image build scheduled for flavor '${flavor_item}' with target(s) '${target_set[*]}': ISO is built only for kicksecure-lxqt / kicksecure-ci-tiny-do-not-use; other flavors need a VM target (e.g. '--target qcow2')."
   fi
 done
 
 if [ "${CI:-}" = "true" ]; then
-  ## Get rid of the shared base image.
   find /home/user/derivative-binary -mindepth 2 -maxdepth 2 -name base-image.raw -delete 2>/dev/null || true
 fi
 
@@ -319,15 +281,9 @@ fi
 ## Phase 4: source release + image upload.
 ############################################################
 
-## Same source code for all of the following:
-## - desktop: LXQt versus CLI
-## - target: Kicksecure versus Whonix.
-## - architecture: all
 [ -n "${dist_build_source_release_flavor:-}" ] || dist_build_source_release_flavor='kicksecure-lxqt'
 
 if flavor_built "${dist_build_source_release_flavor}"; then
-  ## dm-prepare-release is only needed for the source archive, all other images
-  ## have already been prepared at this point.
   run_cmd dm-prepare-release --target source --flavor "${dist_build_source_release_flavor}" "$@"
   run_cmd dm-upload-images --target source --flavor "${dist_build_source_release_flavor}" "$@"
   if flavor_built "whonix-workstation-lxqt"; then
@@ -337,30 +293,25 @@ else
   true "INFO: ${BASH_SOURCE[0]}: no source release: dist_build_source_release_flavor='${dist_build_source_release_flavor}' is not in flavors_list."
 fi
 
-## TODO: Windows
-# if [ "${CI:-}" = "true" ]; then
-# #if [ "${architecture:-}" = "amd64" ]; then
-#   ## Also build the Whonix-Windows-Installer.
-#   run_cmd dm-prepare-release "${build_args[@]}" --target windows --flavor whonix-workstation-lxqt
-#   run_cmd dm-upload-images "${build_args[@]}" --target windows --flavor whonix-workstation-lxqt
-# fi
-
-## Uploading.
 for flavor_item in "${flavors_list[@]}"; do
-  if printf '%s\n' "${flavor_item}" | grep -- "gateway" &>/dev/null; then
-    ## Not needed for gateway due to unified images.
+  if [ "${dist_build_standalone:-false}" != "true" ] && printf '%s\n' "${flavor_item}" | grep -- "gateway" &>/dev/null; then
+    ## Unified build: the gateway image ships inside the unified archive.
     continue
   fi
 
-  case "${flavor_item:-}" in
-    kicksecure-lxqt)
-      true "INFO: ISO build flavor."
-      run_cmd dm-upload-images "${build_args[@]}" --target iso --flavor "${flavor_item}" "$@"
-      ;;
-    *)
-      true "INFO: Non-ISO build flavor."
-      ;;
-  esac
+  if [ "${iso_requested}" = "true" ]; then
+    case "${flavor_item:-}" in
+      kicksecure-lxqt)
+        true "INFO: ISO build flavor."
+        run_cmd dm-upload-images "${build_args[@]}" --target iso --flavor "${flavor_item}" "$@"
+        ;;
+      *)
+        true "INFO: Non-ISO build flavor."
+        ;;
+    esac
+  else
+    true "INFO: ISO not requested (no '--target iso'): skipping ISO upload for ${flavor_item}."
+  fi
 
   if [ "${#multi_target_args[@]}" -gt 0 ]; then
     run_cmd dm-upload-images "${build_args[@]}" "${multi_target_args[@]}" --flavor "${flavor_item}" "$@"
