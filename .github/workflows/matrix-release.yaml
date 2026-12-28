@@ -21,7 +21,7 @@ on:
       matrix_assets:
         description: "Matrix asset selection"
         required: false
-        default: "kicksecure-cli-amd64-vm kicksecure-lxqt-amd64-vm whonix-gateway-cli-amd64-vm whonix-gateway-lxqt-amd64-vm whonix-workstation-cli-amd64-vm whonix-workstation-lxqt-amd64-vm"
+        default: "split-all-amd64"
         type: string
 
       version_prefix:
@@ -165,7 +165,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
-            .github/scripts/generate-matrix.sh
+            .github/scripts/generate-matrix.py
             .github/scripts/matrix-assets
 
       - name: Generate matrix
@@ -173,7 +173,7 @@ jobs:
         shell: bash
         env:
           MATRIX_ASSETS: ${{ needs.resolve-config.outputs.matrix_assets }}
-        run: bash ./.github/scripts/generate-matrix.sh
+        run: python3 ./.github/scripts/generate-matrix.py
 
   resolve-version:
     name: Resolve build version
@@ -201,7 +201,7 @@ jobs:
         run: ./.github/scripts/resolve-version.sh
 
   dm-matrix:
-    name: ${{ matrix.release_flavor }}
+    name: ${{ matrix.release_flavor }} (${{ matrix.target_upper }})
     needs:
       - resolve-config
       - select-matrix-assets

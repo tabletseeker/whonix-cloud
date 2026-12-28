@@ -1,9 +1,9 @@
 {
-  "id": "whonix-workstation-cli-amd64-vm",
+  "id": "whonix-workstation-cli-arm64-virtualbox-vm",
   "release_flavor": "Whonix-Workstation-CLI",
   "flavors_list": "whonix-workstation-cli",
-  "arch": "amd64",
-  "target": "qcow2",
+  "arch": "arm64",
+  "target": "virtualbox",
   "type": "vm",
   "container_engine": "podman",
   "flavor_meta_packages_to_install": "",

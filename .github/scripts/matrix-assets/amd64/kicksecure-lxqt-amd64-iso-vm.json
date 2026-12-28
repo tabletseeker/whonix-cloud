@@ -1,9 +1,9 @@
 {
-  "id": "whonix-gateway-lxqt-amd64-vm",
-  "release_flavor": "Whonix-Gateway-LXQt",
-  "flavors_list": "whonix-gateway-lxqt",
+  "id": "kicksecure-lxqt-amd64-iso-vm",
+  "release_flavor": "Kicksecure-LXQt",
+  "flavors_list": "kicksecure-lxqt",
   "arch": "amd64",
-  "target": "virtualbox qcow2",
+  "target": "iso",
   "type": "vm",
   "container_engine": "podman",
   "flavor_meta_packages_to_install": "",

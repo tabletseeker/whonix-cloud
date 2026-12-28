@@ -1,9 +1,9 @@
 {
-  "id": "whonix-lxqt-amd64-vm",
-  "release_flavor": "Whonix-LXQt",
-  "flavors_list": "whonix-gateway-lxqt whonix-workstation-lxqt",
+  "id": "kicksecure-cli-amd64-qcow2-vm",
+  "release_flavor": "Kicksecure-CLI",
+  "flavors_list": "kicksecure-cli",
   "arch": "amd64",
-  "target": "virtualbox qcow2",
+  "target": "qcow2",
   "type": "vm",
   "container_engine": "podman",
   "flavor_meta_packages_to_install": "",

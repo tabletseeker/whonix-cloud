@@ -1,0 +1,20 @@
+{
+  "id": "split-all-amd64",
+  "kind": "group",
+  "assets": [
+    "kicksecure-cli-amd64-qcow2-vm",
+    "kicksecure-cli-amd64-virtualbox-vm",
+    "kicksecure-lxqt-amd64-iso-vm",
+    "kicksecure-lxqt-amd64-qcow2-vm",
+    "kicksecure-lxqt-amd64-virtualbox-vm",
+    "whonix-gateway-cli-amd64-qcow2-vm",
+    "whonix-gateway-cli-amd64-virtualbox-vm",
+    "whonix-gateway-lxqt-amd64-qcow2-vm",
+    "whonix-gateway-lxqt-amd64-virtualbox-vm",
+    "whonix-workstation-cli-amd64-qcow2-vm",
+    "whonix-workstation-cli-amd64-virtualbox-vm",
+    "whonix-workstation-lxqt-amd64-qcow2-vm",
+    "whonix-workstation-lxqt-amd64-virtualbox-vm"
+  ]
+}
+

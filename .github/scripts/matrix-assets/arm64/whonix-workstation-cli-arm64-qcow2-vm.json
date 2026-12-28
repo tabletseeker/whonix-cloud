@@ -1,7 +1,7 @@
 {
-  "id": "whonix-gateway-cli-arm64-vm",
-  "release_flavor": "Whonix-Gateway-CLI",
-  "flavors_list": "whonix-gateway-cli",
+  "id": "whonix-workstation-cli-arm64-qcow2-vm",
+  "release_flavor": "Whonix-Workstation-CLI",
+  "flavors_list": "whonix-workstation-cli",
   "arch": "arm64",
   "target": "qcow2",
   "type": "vm",
