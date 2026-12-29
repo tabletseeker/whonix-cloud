@@ -26,39 +26,49 @@ if [[ "${BUILD_MODE}" != "nightly" && "${BUILD_MODE}" != "release" ]]; then
   exit 1
 fi
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
-ARTIFACT_ROOT="${WORKSPACE}/release-artifacts"
-MERGED_DIR="${WORKSPACE}/release-merged"
-NOTES_DIR="${WORKSPACE}/release-notes-parts"
-RENDERER="${SCRIPT_DIR}/render-notes.py"
-GIT_URL="${GIT_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}}"
-RUN_ID="${GITHUB_RUN_ID:-local}"
-NOTES_FILE="${RUNNER_TEMP:-/tmp}/release-notes-${RUN_ID}.md"
+readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+readonly WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
+readonly ARTIFACT_ROOT="${WORKSPACE}/release-artifacts"
+readonly MERGED_DIR="${WORKSPACE}/release-merged"
+readonly NOTES_DIR="${WORKSPACE}/release-notes-parts"
+readonly RENDERER="${SCRIPT_DIR}/render-notes.py"
+readonly GIT_URL="${GIT_URL:-${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}}"
+readonly RUN_ID="${GITHUB_RUN_ID:-local}"
+readonly NOTES_FILE="${RUNNER_TEMP:-/tmp}/release-notes-${RUN_ID}.md"
 
-SIGNER_NAME="${DEBFULLNAME:-tabletseeker-ci}"
-SIGNER_EMAIL="${DEBEMAIL:-tabletseeker-ci@github.com}"
+readonly SIGNER_NAME="${DEBFULLNAME:-tabletseeker-ci}"
+readonly SIGNER_EMAIL="${DEBEMAIL:-tabletseeker-ci@github.com}"
 
-KEYRING_TMP="$(mktemp -d)"
-GNUPGHOME="${KEYRING_TMP}/gnupg"
-SEQUOIA_HOME="${KEYRING_TMP}/sequoia"
-SIGNIFY_DIR="${KEYRING_TMP}/signify"
-REASSEMBLE_DIR="${KEYRING_TMP}/reassemble"
+readonly KEYRING_TMP="$(mktemp -d)"
+readonly GNUPGHOME="${KEYRING_TMP}/gnupg"
+readonly SEQUOIA_HOME="${KEYRING_TMP}/sequoia"
+readonly SIGNIFY_DIR="${KEYRING_TMP}/signify"
+readonly REASSEMBLE_DIR="${KEYRING_TMP}/reassemble"
 
 mkdir -p -- "${GNUPGHOME}" "${SEQUOIA_HOME}" "${SIGNIFY_DIR}" "${REASSEMBLE_DIR}"
 chmod 700 -- "${KEYRING_TMP}" "${GNUPGHOME}" "${SEQUOIA_HOME}" "${SIGNIFY_DIR}" "${REASSEMBLE_DIR}"
 
 export GNUPGHOME SEQUOIA_HOME
 
-SIGNIFY_SEC="${SIGNIFY_DIR}/keyname.sec"
-SIGNIFY_PUB="${SIGNIFY_DIR}/keyname.pub"
+readonly SIGNIFY_SEC="${SIGNIFY_DIR}/keyname.sec"
+readonly SIGNIFY_PUB="${SIGNIFY_DIR}/keyname.pub"
 
 # Unique tag used exclusively while the release is an unpublished draft
-STAGING_PREFIX="staging-${RELEASE_TAG}-"
-STAGING_TAG="${STAGING_PREFIX}${RUN_ID}-$$"
+readonly STAGING_PREFIX="staging-${RELEASE_TAG}-"
+readonly STAGING_TAG="${STAGING_PREFIX}${RUN_ID}-$$"
 DRAFT_ID=""
 TAG_CREATED=false
 PUBLISH_SUCCEEDED=false
+
+require_commands() {
+  local cmd
+  for cmd in "$@"; do
+    command -v "${cmd}" >/dev/null 2>&1 || {
+      echo "ERROR: Required command '${cmd}' not found." >&2
+      exit 1
+    }
+  done
+}
 
 should_skip_matrix_file() {
   local filename="${1##*/}"
@@ -72,6 +82,21 @@ should_skip_matrix_file() {
   esac
 
   return 1
+}
+
+# Compare torrent payloads starting at the '4:info' dictionary so parallel
+# jobs with differing 'creation date' headers deduplicate cleanly.
+same_torrent_info() {
+  local left="$1"
+  local right="$2"
+  local left_offset right_offset
+
+  left_offset="$(LC_ALL=C grep -aob -m 1 '4:info' -- "${left}" | cut -d: -f1 || true)"
+  right_offset="$(LC_ALL=C grep -aob -m 1 '4:info' -- "${right}" | cut -d: -f1 || true)"
+
+  [[ "${left_offset}" =~ ^[0-9]+$ && "${right_offset}" =~ ^[0-9]+$ ]] || return 1
+
+  cmp -s -- "${left}" "${right}" "${left_offset}" "${right_offset}"
 }
 
 rollback_publication() {
@@ -98,6 +123,7 @@ cleanup_on_exit() {
   return "${status}"
 }
 trap cleanup_on_exit EXIT
+
 
 merge_matrix_artifacts() {
   if [[ ! -d "${ARTIFACT_ROOT}" ]]; then
@@ -134,12 +160,18 @@ merge_matrix_artifacts() {
     fi
 
     if [[ -e "${destination}" ]]; then
-      if ! cmp -s -- "${source}" "${destination}"; then
-        echo "ERROR: Matrix artifacts contain conflicting files named '${filename}'." >&2
-        exit 1
+      if cmp -s -- "${source}" "${destination}"; then
+        echo "Deduplicated identical shared asset: ${filename}"
+        continue
       fi
-      echo "Deduplicated identical shared asset: ${filename}"
-      continue
+
+      if [[ "${filename}" == *.torrent ]] && same_torrent_info "${source}" "${destination}"; then
+        echo "Deduplicated equivalent shared torrent (timestamp differs): ${filename}"
+        continue
+      fi
+
+      echo "ERROR: Matrix artifacts contain conflicting files named '${filename}'." >&2
+      exit 1
     fi
 
     cp -- "${source}" "${destination}"
@@ -287,9 +319,13 @@ sign_merged_artifacts() {
   done
 
   # Sign all remaining files (.sha512sums, .torrent, .dm-buildinfo, VBoxGuestAdditions.iso, etc.)
+  local -a extra_files=()
+  mapfile -d '' -t extra_files < <(
+    find "${MERGED_DIR}" -maxdepth 1 -type f -print0 | sort -z
+  )
+
   local extra_file extra_name
-  for extra_file in "${MERGED_DIR}"/*; do
-    [[ -f "${extra_file}" ]] || continue
+  for extra_file in "${extra_files[@]}"; do
     extra_name="${extra_file##*/}"
     case "${extra_name}" in
       *.log|*.asc|*.sig|*.pub|*.part_*)
@@ -448,6 +484,8 @@ promote_draft_release() {
 }
 
 main() {
+  require_commands gh git gpg jq python3 sha512sum signify-openbsd sq
+
   local title tag_message
 
   merge_matrix_artifacts
