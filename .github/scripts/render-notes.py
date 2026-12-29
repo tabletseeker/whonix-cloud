@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-if len(sys.argv) != 4:
+if len(sys.argv) not in (4, 5):
     raise SystemExit(
-        "Usage: release-display.py STAGING_DIR GIT_URL RELEASE_TAG"
+        "Usage: render-notes.py STAGING_DIR GIT_URL RELEASE_TAG [NOTES_DIR]"
     )
 
 staging = Path(sys.argv[1])
@@ -21,6 +21,7 @@ release_url = (
     f"{sys.argv[2].rstrip('/')}/releases/download/"
     f"{quote(sys.argv[3], safe='-._~')}"
 )
+notes_dir = Path(sys.argv[4]) if len(sys.argv) == 5 else None
 
 CATEGORIES = (
     ("primary", "🏁 Primary Downloads", "Production Image"),
@@ -104,26 +105,6 @@ def product_label(name):
     return match.group("label") if match else None
 
 
-def product_version(name, label):
-    """Extract the numeric/version-like component for display."""
-    original_name = unsplit(name)
-    suffix = next(
-        suffix
-        for suffix in PRIMARY_SUFFIXES
-        if original_name.lower().endswith(suffix.lower())
-    )
-    stem = original_name[:-len(suffix)]
-
-    match = re.match(
-        rf"^{re.escape(label)}-"
-        rf"(?P<version>[A-Za-z0-9][A-Za-z0-9.+~_-]*)\."
-        rf"(?P<architecture>{ARCHITECTURE_PATTERN})$",
-        stem,
-        flags=re.IGNORECASE,
-    )
-    return match.group("version") if match else None
-
-
 def category(name):
     original_name = unsplit(name).lower()
 
@@ -178,6 +159,78 @@ def artifact_type(name):
         return "🧊 VBX"
     return "📦 Download"
 
+
+def parse_manifest_note(note_path):
+    """Parse key-value rows from a worker's *-release-notes.md manifest."""
+    text = note_path.read_text(encoding="utf-8")
+    summary_match = re.search(r"<summary>(?P<summary>.*?)</summary>", text)
+    summary = summary_match.group("summary").strip() if summary_match else note_path.stem
+
+    rows = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|") or stripped.startswith("| Parameter") or stripped.startswith("|---"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if len(cells) >= 2:
+            rows.append((cells[0], cells[1]))
+    return summary, rows
+
+
+def render_grouped_manifests(notes_root):
+    """Group per-worker manifests by Flavor + Version into single collapsible blocks."""
+    note_files = sorted(notes_root.glob("*-release-notes.md"))
+    if not note_files:
+        return
+
+    grouped = {}
+    for note_file in note_files:
+        summary, rows = parse_manifest_note(note_file)
+        row_map = {k.strip("*"): v for k, v in rows}
+        flavor = row_map.get("Flavor Configuration", "").strip("`")
+        version = row_map.get("Release Version Tag", "").strip("`")
+        group_key = f"{flavor} {version}".strip() if flavor else summary
+        grouped.setdefault(group_key, []).append((summary, rows))
+
+    print("### 🛠️ Build Manifest\n")
+    for group_key in sorted(grouped, key=str.casefold):
+        entries = grouped[group_key]
+        escaped_group = html.escape(group_key, quote=True)
+        print(f"<details>\n<summary>{escaped_group}</summary>\n<br>\n")
+
+        if len(entries) == 1:
+            _, rows = entries[0]
+            print("| Parameter | Build Option |")
+            print("| :--- | :--- |")
+            for param, value in rows:
+                print(f"| {param} | {value} |")
+            print()
+        else:
+            param_order = []
+            values_by_param = {}
+            for _, rows in entries:
+                for param, value in rows:
+                    if param not in values_by_param:
+                        param_order.append(param)
+                        values_by_param[param] = []
+                    if value not in values_by_param[param]:
+                        values_by_param[param].append(value)
+
+            print("| Parameter | Build Option |")
+            print("| :--- | :--- |")
+            for param in param_order:
+                combined = ", ".join(values_by_param[param])
+                print(f"| {param} | {combined} |")
+            print()
+
+        print("</details>\n")
+
+    print("---\n")
+
+
+if notes_dir is not None and notes_dir.is_dir():
+    render_grouped_manifests(notes_dir)
+
 files = sorted(
     path
     for path in staging.iterdir()
@@ -218,17 +271,7 @@ print("### 📦 Downloads\n")
 
 for label in labels:
     label_files = sorted(files_by_label[label])
-    version = next(
-        (
-            version
-            for path in label_files
-            if is_primary(path.name)
-            and (version := product_version(path.name, label)) is not None
-        ),
-        None,
-    )
-    display_label = f"{label}-{version}" if version else label
-    escaped_label = html.escape(display_label, quote=True)
+    escaped_label = html.escape(label, quote=True)
 
     print(
         f"<details>\n"

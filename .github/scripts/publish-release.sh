@@ -346,31 +346,18 @@ compose_release_notes() {
     exit 1
   fi
 
-  mapfile -d '' -t NOTE_FILES < <(
-    find "${NOTES_DIR}" -maxdepth 1 -type f \
-      -name '*-release-notes.md' -print0 | sort -z
-  )
-
-  if ((${#NOTE_FILES[@]} == 0)); then
+  if ! find "${NOTES_DIR}" -maxdepth 1 -type f -name '*-release-notes.md' -print -quit | grep -q .; then
     echo "ERROR: No per-build release notes were found." >&2
     exit 1
   fi
 
-  printf '### 🛠️ Build Manifest\n\n' > "${NOTES_FILE}"
-
-  local note_file
-  for note_file in "${NOTE_FILES[@]}"; do
-    cat -- "${note_file}" >> "${NOTES_FILE}"
-    printf '\n' >> "${NOTES_FILE}"
-  done
-
-  printf -- '---\n\n' >> "${NOTES_FILE}"
-  echo "=== Render unified flavor menu and SHA-512 summary ==="
+  echo "=== Render unified build manifest, flavor menu, and SHA-512 summary ==="
   python3 "${RENDERER}" \
     "${MERGED_DIR}" \
     "${GIT_URL}" \
     "${RELEASE_TAG}" \
-    >> "${NOTES_FILE}"
+    "${NOTES_DIR}" \
+    > "${NOTES_FILE}"
 }
 
 collect_staged_assets() {
