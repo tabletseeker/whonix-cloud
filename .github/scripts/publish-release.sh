@@ -404,10 +404,26 @@ sign_and_push_tag() {
   TAG_CREATED=true
 }
 
+upload_single_asset() {
+  local file="$1"
+  local name size
+  name="$(basename -- "${file}")"
+  size="$(numfmt --to=iec-i --suffix=B "$(stat -c '%s' -- "${file}")" 2>/dev/null || stat -c '%s bytes' -- "${file}")"
+
+  echo "[Uploading] ${name} (${size})"
+  gh release upload "${STAGING_TAG}" \
+    --repo "${GITHUB_REPOSITORY}" \
+    --clobber \
+    -- "${file}" >/dev/null
+  echo "[Completed] ${name}"
+}
+
 create_draft_and_upload_assets() {
   local title="$1"
+  local total_assets="${#STAGED_ASSETS[@]}"
+  local max_jobs=4
 
-  echo "=== Create draft release and upload assets in parallel ==="
+  echo "=== Create draft release and upload ${total_assets} assets in parallel ==="
   DRAFT_ID="$(
     gh api \
       --method POST \
@@ -426,10 +442,19 @@ create_draft_and_upload_assets() {
     exit 1
   fi
 
-  gh release upload "${STAGING_TAG}" \
-    --repo "${GITHUB_REPOSITORY}" \
-    --clobber \
-    -- "${STAGED_ASSETS[@]}"
+  local file
+  for file in "${STAGED_ASSETS[@]}"; do
+    while (($(jobs -rp | wc -l) >= max_jobs)); do
+      wait -n
+    done
+    upload_single_asset "${file}" &
+  done
+
+  while (($(jobs -rp | wc -l) > 0)); do
+    wait -n
+  done
+
+  echo "=== All ${total_assets} assets uploaded successfully ==="
 }
 
 delete_existing_nightly_releases() {
@@ -494,7 +519,7 @@ main() {
       echo "ERROR: A release already exists for ${RELEASE_TAG}." >&2
       exit 1
     fi
-    title="${RELEASE_TITLE:-Production Release:} ${BUILD_VERSION}"
+    title="${RELEASE_TITLE:-Production Build:} ${BUILD_VERSION}"
     tag_message="Release ${RELEASE_TAG}"
   fi
 

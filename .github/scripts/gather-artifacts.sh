@@ -74,7 +74,7 @@ fi
 if [[ "${BUILD_FRESHNESS:-frozen}" != "frozen" ]]; then
   FROZEN_SRC_STR="🔥 Hot"
 else
-  FROZEN_SRC_STR="🧊 Frozen"
+  FROZEN_SRC_STR="❄️ Frozen"
 fi
 
 BUILD_TARGET_UPPER="${dist_build_multi_target_list:-}"

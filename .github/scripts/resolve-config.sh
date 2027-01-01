@@ -29,7 +29,7 @@ esac
 
 # 2. Set baseline defaults per mode
 matrix_assets="all"
-release_name="Production Release:"
+release_name="Production Build:"
 freshness="frozen"
 allow_untagged="false"
 allow_uncommitted="false"
